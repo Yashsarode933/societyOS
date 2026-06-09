@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: societyos-db
+    environment:
+      POSTGRES_USER: societyos
+      POSTGRES_PASSWORD: societyos_password
+      POSTGRES_DB: societyos
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U societyos']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: societyos-redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile.dev
+    container_name: societyos-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://societyos:societyos_password@postgres:5432/societyos
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '5000:5000'
+    volumes:
+      - ./apps/api/src:/app/src
+    env_file:
+      - ./apps/api/.env
+
+volumes:
+  postgres_data:
+  redis_data:
+
