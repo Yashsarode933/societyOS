@@ -34,7 +34,6 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateStatus = exports.getComplaints = exports.createComplaint = void 0;
-const client_1 = require("@prisma/client");
 const errorHandler_1 = require("../../middleware/errorHandler");
 const apiResponse_1 = require("../../utils/apiResponse");
 const ComplaintsService = __importStar(require("./complaints.service"));
@@ -81,11 +80,6 @@ const updateStatus = async (req, res, next) => {
     try {
         if (!req.user || !req.tenantId)
             throw new errorHandler_1.AppError('Authentication required', 401);
-        if (req.user.role !== client_1.Role.MANAGER &&
-            req.user.role !== client_1.Role.ADMIN &&
-            req.user.role !== client_1.Role.SUPER_ADMIN) {
-            throw new errorHandler_1.AppError('Insufficient permissions', 403);
-        }
         const { complaintId } = req.params;
         if (typeof complaintId !== 'string') {
             throw new errorHandler_1.AppError('complaintId is required', 400);

@@ -36,14 +36,19 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const client_1 = require("@prisma/client");
 const express_1 = require("express");
 const auth_middleware_1 = require("../../middleware/auth.middleware");
+const tenant_middleware_1 = require("../../middleware/tenant.middleware");
 const validate_middleware_1 = require("../../middleware/validate.middleware");
 const SocietiesController = __importStar(require("./societies.controller"));
 const societies_schema_1 = require("./societies.schema");
 const router = (0, express_1.Router)();
+// SUPER_ADMIN only – list and create societies
 router.get('/', auth_middleware_1.authenticate, (0, auth_middleware_1.authorize)(client_1.Role.SUPER_ADMIN), SocietiesController.getAllSocieties);
 router.post('/', auth_middleware_1.authenticate, (0, auth_middleware_1.authorize)(client_1.Role.SUPER_ADMIN), (0, validate_middleware_1.validate)(societies_schema_1.createSocietySchema), SocietiesController.createSociety);
-router.get('/stats', auth_middleware_1.authenticate, SocietiesController.getStats);
-router.get('/:slug', auth_middleware_1.authenticate, SocietiesController.getBySlug);
+// Tenant-scoped stats & members – must be registered before /:slug
+router.get('/stats', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, SocietiesController.getStats);
+router.get('/members', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, (0, auth_middleware_1.authorize)(client_1.Role.MANAGER, client_1.Role.ADMIN, client_1.Role.SUPER_ADMIN), SocietiesController.getMembers);
+// Public read (needed for login page slug resolution) — no sensitive data exposed
+router.get('/:slug', SocietiesController.getBySlug);
 router.patch('/:tenantId', auth_middleware_1.authenticate, (0, auth_middleware_1.authorize)(client_1.Role.SUPER_ADMIN), (0, validate_middleware_1.validate)(societies_schema_1.updateSocietySchema), SocietiesController.updateSociety);
 exports.default = router;
 //# sourceMappingURL=societies.routes.js.map

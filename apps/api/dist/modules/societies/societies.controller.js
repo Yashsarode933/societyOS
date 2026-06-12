@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getStats = exports.updateSociety = exports.getBySlug = exports.getAllSocieties = exports.createSociety = void 0;
+exports.getStats = exports.getMembers = exports.updateSociety = exports.getBySlug = exports.getAllSocieties = exports.createSociety = void 0;
 const errorHandler_1 = require("../../middleware/errorHandler");
 const apiResponse_1 = require("../../utils/apiResponse");
 const SocietiesService = __importStar(require("./societies.service"));
@@ -90,13 +90,24 @@ const updateSociety = async (req, res, next) => {
     }
 };
 exports.updateSociety = updateSociety;
+const getMembers = async (req, res, next) => {
+    try {
+        if (!req.tenantId)
+            throw new errorHandler_1.AppError('Tenant context is required', 400);
+        const members = await SocietiesService.getTenantMembers(req.tenantId);
+        res.json((0, apiResponse_1.successResponse)('Members fetched', members));
+    }
+    catch (err) {
+        next(err);
+    }
+};
+exports.getMembers = getMembers;
 const getStats = async (req, res, next) => {
     try {
-        const tenantId = req.tenantId || req.query.tenantId;
-        if (typeof tenantId !== 'string') {
+        if (!req.tenantId) {
             throw new errorHandler_1.AppError('Tenant context is required', 400);
         }
-        const stats = await SocietiesService.getSocietyStats(tenantId);
+        const stats = await SocietiesService.getSocietyStats(req.tenantId);
         res.json((0, apiResponse_1.successResponse)('Society stats fetched', stats));
     }
     catch (err) {

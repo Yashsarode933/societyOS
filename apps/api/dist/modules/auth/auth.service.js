@@ -9,6 +9,7 @@ const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const crypto_1 = __importDefault(require("crypto"));
 const db_1 = require("../../config/db");
 const errorHandler_1 = require("../../middleware/errorHandler");
+const auditLog_service_1 = require("../audit/auditLog.service");
 const token_service_1 = require("./token.service");
 const email_templates_1 = require("../notifications/email.templates");
 const registerUser = async (data) => {
@@ -78,6 +79,13 @@ const loginUser = async (data) => {
         tenantId: user.tenantId,
     });
     const refreshToken = await (0, token_service_1.generateRefreshToken)(user.id);
+    await (0, auditLog_service_1.recordAudit)({
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'LOGIN',
+        entity: 'User',
+        entityId: user.id,
+    });
     const { password: _password, ...userWithoutPassword } = user;
     return { accessToken, refreshToken, user: userWithoutPassword, tenant };
 };
@@ -96,8 +104,15 @@ const refreshAccessToken = async (refreshToken) => {
     return { accessToken, refreshToken: newRefreshToken };
 };
 exports.refreshAccessToken = refreshAccessToken;
-const logoutUser = async (refreshToken) => {
+const logoutUser = async (refreshToken, userId, tenantId) => {
     await (0, token_service_1.revokeRefreshToken)(refreshToken);
+    await (0, auditLog_service_1.recordAudit)({
+        tenantId,
+        userId,
+        action: 'LOGOUT',
+        entity: 'User',
+        entityId: userId,
+    });
 };
 exports.logoutUser = logoutUser;
 const verifyEmail = async (userId, otp) => {
@@ -130,11 +145,19 @@ const resetPassword = async (token, newPassword) => {
         throw new errorHandler_1.AppError('Invalid or expired reset token', 400);
     await (0, token_service_1.deleteOTP)(`reset:${token}`);
     const hashedPassword = await bcryptjs_1.default.hash(newPassword, 12);
-    await db_1.prisma.user.update({
+    const user = await db_1.prisma.user.update({
         where: { id: userId },
         data: { password: hashedPassword },
+        select: { id: true, tenantId: true },
     });
     await (0, token_service_1.revokeAllUserTokens)(userId);
+    await (0, auditLog_service_1.recordAudit)({
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'PASSWORD_RESET',
+        entity: 'User',
+        entityId: user.id,
+    });
 };
 exports.resetPassword = resetPassword;
 //# sourceMappingURL=auth.service.js.map

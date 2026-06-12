@@ -33,13 +33,15 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+const client_1 = require("@prisma/client");
 const express_1 = require("express");
+const auth_middleware_1 = require("../../middleware/auth.middleware");
 const validate_middleware_1 = require("../../middleware/validate.middleware");
 const ComplaintsController = __importStar(require("./complaints.controller"));
 const complaints_schema_1 = require("./complaints.schema");
 const router = (0, express_1.Router)();
 router.get('/', ComplaintsController.getComplaints);
 router.post('/', (0, validate_middleware_1.validate)(complaints_schema_1.createComplaintSchema), ComplaintsController.createComplaint);
-router.patch('/:complaintId/status', (0, validate_middleware_1.validate)(complaints_schema_1.updateComplaintStatusSchema), ComplaintsController.updateStatus);
+router.patch('/:complaintId/status', (0, auth_middleware_1.authorize)(client_1.Role.MANAGER, client_1.Role.ADMIN, client_1.Role.SUPER_ADMIN), (0, validate_middleware_1.validate)(complaints_schema_1.updateComplaintStatusSchema), ComplaintsController.updateStatus);
 exports.default = router;
 //# sourceMappingURL=complaints.routes.js.map

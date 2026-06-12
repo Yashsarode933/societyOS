@@ -60,7 +60,7 @@ export declare const refreshAccessToken: (refreshToken: string) => Promise<{
     accessToken: string;
     refreshToken: string;
 }>;
-export declare const logoutUser: (refreshToken: string) => Promise<void>;
+export declare const logoutUser: (refreshToken: string, userId: string, tenantId: string) => Promise<void>;
 export declare const verifyEmail: (userId: string, otp: string) => Promise<void>;
 export declare const forgotPassword: (email: string, tenantSlug: string) => Promise<void>;
 export declare const resetPassword: (token: string, newPassword: string) => Promise<void>;

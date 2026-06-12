@@ -40,9 +40,9 @@ const apiResponse_1 = require("../../utils/apiResponse");
 const BillingService = __importStar(require("./billing.service"));
 const generateMonthlyDues = async (req, res, next) => {
     try {
-        if (!req.tenantId)
+        if (!req.tenantId || !req.user)
             throw new errorHandler_1.AppError('Tenant context is required', 400);
-        const result = await BillingService.generateMonthlyDues(req.tenantId, req.body.month, req.body.year, req.body.amount);
+        const result = await BillingService.generateMonthlyDues(req.tenantId, req.body.month, req.body.year, req.body.amount, req.user.id);
         res.status(201).json((0, apiResponse_1.successResponse)('Monthly dues generated', result));
     }
     catch (err) {
@@ -64,7 +64,9 @@ const createOrder = async (req, res, next) => {
 exports.createOrder = createOrder;
 const verifyPayment = async (req, res, next) => {
     try {
-        const payment = await BillingService.verifyPayment(req.body.razorpayOrderId, req.body.razorpayPaymentId, req.body.signature);
+        if (!req.tenantId || !req.user)
+            throw new errorHandler_1.AppError('Authentication required', 401);
+        const payment = await BillingService.verifyPayment(req.body.razorpayOrderId, req.body.razorpayPaymentId, req.body.signature, req.tenantId, req.user.id);
         res.json((0, apiResponse_1.successResponse)('Payment verified', payment));
     }
     catch (err) {

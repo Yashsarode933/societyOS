@@ -4,6 +4,7 @@ exports.updateComplaintStatus = exports.getComplaints = exports.createComplaint 
 const client_1 = require("@prisma/client");
 const db_1 = require("../../config/db");
 const errorHandler_1 = require("../../middleware/errorHandler");
+const auditLog_service_1 = require("../audit/auditLog.service");
 const events_1 = require("../../sockets/events");
 const socket_manager_1 = require("../../sockets/socket.manager");
 const notification_service_1 = require("../notifications/notification.service");
@@ -21,6 +22,14 @@ const createComplaint = async (data) => {
         include: {
             raisedBy: { select: { firstName: true, lastName: true, flatNumber: true } },
         },
+    });
+    await (0, auditLog_service_1.recordAudit)({
+        tenantId: data.tenantId,
+        userId: data.raisedById,
+        action: 'CREATE',
+        entity: 'Complaint',
+        entityId: complaint.id,
+        newValue: { title: complaint.title, category: complaint.category, priority: complaint.priority },
     });
     (0, socket_manager_1.getIO)().to(`society:${data.tenantId}`).emit(events_1.SOCKET_EVENTS.COMPLAINT_CREATED, complaint);
     const managers = await db_1.prisma.user.findMany({
@@ -92,6 +101,15 @@ const updateComplaintStatus = async (complaintId, tenantId, data, updatedById) =
             },
         });
     }
+    await (0, auditLog_service_1.recordAudit)({
+        tenantId,
+        userId: updatedById,
+        action: 'UPDATE_STATUS',
+        entity: 'Complaint',
+        entityId: complaintId,
+        oldValue: { status: complaint.status },
+        newValue: { status: data.status, assignedToId: data.assignedToId },
+    });
     (0, socket_manager_1.getIO)().to(`society:${tenantId}`).emit(events_1.SOCKET_EVENTS.COMPLAINT_UPDATED, updated);
     await (0, notification_service_1.createNotification)({
         userId: updated.raisedBy.id,

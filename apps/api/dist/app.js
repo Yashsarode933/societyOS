@@ -19,8 +19,10 @@ const billing_routes_1 = __importDefault(require("./modules/billing/billing.rout
 const webhook_handler_1 = require("./modules/billing/webhook.handler");
 const complaints_routes_1 = __importDefault(require("./modules/complaints/complaints.routes"));
 const documents_routes_1 = __importDefault(require("./modules/documents/documents.routes"));
+const announcements_routes_1 = __importDefault(require("./modules/announcements/announcements.routes"));
 const notifications_routes_1 = __importDefault(require("./modules/notifications/notifications.routes"));
 const societies_routes_1 = __importDefault(require("./modules/societies/societies.routes"));
+const uploads_routes_1 = __importDefault(require("./modules/uploads/uploads.routes"));
 const app = (0, express_1.default)();
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)({
@@ -41,8 +43,10 @@ app.use('/api/complaints', auth_middleware_1.authenticate, tenant_middleware_1.r
 app.use('/api/amenities', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, amenities_routes_1.default);
 app.use('/api/billing', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, billing_routes_1.default);
 app.use('/api/documents', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, documents_routes_1.default);
+app.use('/api/announcements', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, announcements_routes_1.default);
 app.use('/api/notifications', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, notifications_routes_1.default);
 app.use('/api/analytics', auth_middleware_1.authenticate, tenant_middleware_1.resolveTenant, analytics_routes_1.default);
+app.use('/api/uploads', auth_middleware_1.authenticate, uploads_routes_1.default);
 app.post('/api/webhooks/razorpay', webhook_handler_1.handleRazorpayWebhook);
 app.use(errorHandler_1.errorHandler);
 exports.default = app;

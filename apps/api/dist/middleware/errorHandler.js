@@ -19,9 +19,10 @@ exports.AppError = AppError;
 const errorHandler = (err, req, res, 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 next) => {
+    const asError = err;
     logger_1.default.error({
-        message: err.message,
-        stack: err.stack,
+        message: asError?.message,
+        stack: asError?.stack,
         url: req.url,
         method: req.method,
         tenantId: req.tenantId,

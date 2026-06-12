@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getSocietyStats = exports.updateSociety = exports.getAllSocieties = exports.getSocietyBySlug = exports.createSociety = void 0;
+exports.getSocietyStats = exports.getTenantMembers = exports.updateSociety = exports.getAllSocieties = exports.getSocietyBySlug = exports.createSociety = void 0;
 const db_1 = require("../../config/db");
 const redis_1 = __importDefault(require("../../config/redis"));
 const errorHandler_1 = require("../../middleware/errorHandler");
@@ -67,6 +67,27 @@ const updateSociety = async (tenantId, data) => {
     return db_1.prisma.tenant.update({ where: { id: tenantId }, data });
 };
 exports.updateSociety = updateSociety;
+const getTenantMembers = async (tenantId) => {
+    return db_1.prisma.user.findMany({
+        where: { tenantId, isActive: true },
+        orderBy: [{ role: 'asc' }, { firstName: 'asc' }],
+        select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+            phone: true,
+            flatNumber: true,
+            block: true,
+            floor: true,
+            isEmailVerified: true,
+            lastLoginAt: true,
+            createdAt: true,
+        },
+    });
+};
+exports.getTenantMembers = getTenantMembers;
 const getSocietyStats = async (tenantId) => {
     const [totalMembers, openComplaints, pendingPayments, upcomingBookings] = await Promise.all([
         db_1.prisma.user.count({ where: { tenantId, isActive: true } }),

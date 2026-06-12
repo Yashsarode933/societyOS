@@ -9,13 +9,13 @@ const errorHandler_1 = require("./errorHandler");
 const authenticate = (req, res, next) => {
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith('Bearer ')) {
-        throw new errorHandler_1.AppError('Authentication required', 401);
+        return next(new errorHandler_1.AppError('Authentication required', 401));
     }
     const token = authHeader.split(' ')[1];
     try {
         const jwtSecret = process.env.JWT_SECRET;
         if (!jwtSecret)
-            throw new errorHandler_1.AppError('JWT secret is not configured', 500);
+            return next(new errorHandler_1.AppError('JWT secret is not configured', 500));
         const payload = jsonwebtoken_1.default.verify(token, jwtSecret);
         req.user = {
             id: payload.id,
@@ -27,16 +27,16 @@ const authenticate = (req, res, next) => {
         next();
     }
     catch {
-        throw new errorHandler_1.AppError('Invalid or expired token', 401);
+        return next(new errorHandler_1.AppError('Invalid or expired token', 401));
     }
 };
 exports.authenticate = authenticate;
 const authorize = (...roles) => {
     return (req, res, next) => {
         if (!req.user)
-            throw new errorHandler_1.AppError('Authentication required', 401);
+            return next(new errorHandler_1.AppError('Authentication required', 401));
         if (!roles.includes(req.user.role)) {
-            throw new errorHandler_1.AppError('Insufficient permissions', 403);
+            return next(new errorHandler_1.AppError('Insufficient permissions', 403));
         }
         next();
     };

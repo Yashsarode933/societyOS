@@ -1,14 +1,14 @@
 import { Role } from '@prisma/client';
-export declare const generateMonthlyDues: (tenantId: string, month: number, year: number, amount: number) => Promise<{
+export declare const generateMonthlyDues: (tenantId: string, month: number, year: number, amount: number, actorId: string) => Promise<{
     created: number;
 }>;
 export declare const createRazorpayOrder: (paymentId: string, tenantId: string, userId: string) => Promise<{
     orderId: string;
-    amount: string | number;
+    amount: number;
     currency: string;
     paymentId: string;
 }>;
-export declare const verifyPayment: (razorpayOrderId: string, razorpayPaymentId: string, signature: string) => Promise<{
+export declare const verifyPayment: (razorpayOrderId: string, razorpayPaymentId: string, signature: string, tenantId: string, userId: string) => Promise<{
     tenantId: string;
     userId: string;
     id: string;

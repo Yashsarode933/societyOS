@@ -38,7 +38,9 @@ const express_1 = require("express");
 const auth_middleware_1 = require("../../middleware/auth.middleware");
 const AnalyticsController = __importStar(require("./analytics.controller"));
 const router = (0, express_1.Router)();
+// Tenant analytics – accessible to all authenticated tenant members
 router.get('/', AnalyticsController.getTenantAnalytics);
+// Platform-wide analytics – SUPER_ADMIN only
 router.get('/super', (0, auth_middleware_1.authorize)(client_1.Role.SUPER_ADMIN), AnalyticsController.getSuperAnalytics);
 exports.default = router;
 //# sourceMappingURL=analytics.routes.js.map

@@ -88,6 +88,20 @@ export declare const updateSociety: (tenantId: string, data: Partial<{
     createdAt: Date;
     updatedAt: Date;
 }>;
+export declare const getTenantMembers: (tenantId: string) => Promise<{
+    id: string;
+    email: string;
+    role: import(".prisma/client").$Enums.Role;
+    phone: string | null;
+    createdAt: Date;
+    firstName: string;
+    lastName: string;
+    isEmailVerified: boolean;
+    flatNumber: string | null;
+    block: string | null;
+    floor: number | null;
+    lastLoginAt: Date | null;
+}[]>;
 export declare const getSocietyStats: (tenantId: string) => Promise<{
     totalMembers: number;
     openComplaints: number;

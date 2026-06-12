@@ -91,8 +91,8 @@ exports.refresh = refresh;
 const logout = async (req, res, next) => {
     try {
         const token = req.cookies?.refreshToken ?? req.body?.refreshToken;
-        if (token && typeof token === 'string') {
-            await AuthService.logoutUser(token);
+        if (token && typeof token === 'string' && req.user?.id && req.user?.tenantId) {
+            await AuthService.logoutUser(token, req.user.id, req.user.tenantId);
         }
         res.clearCookie('refreshToken');
         res.json((0, apiResponse_1.successResponse)('Logged out successfully'));

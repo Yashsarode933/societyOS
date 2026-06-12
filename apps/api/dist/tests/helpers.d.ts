@@ -1,0 +1,61 @@
+export declare const testPassword = "TestPass@123";
+export declare const createTenantWithUsers: (slug: string) => Promise<{
+    tenant: {
+        id: string;
+        email: string | null;
+        name: string;
+        slug: string;
+        address: string | null;
+        city: string | null;
+        state: string | null;
+        pincode: string | null;
+        phone: string | null;
+        logoUrl: string | null;
+        status: import(".prisma/client").$Enums.TenantStatus;
+        plan: import(".prisma/client").$Enums.SubscriptionPlan;
+        razorpaySubId: string | null;
+        planExpiresAt: Date | null;
+        maxMembers: number;
+        createdAt: Date;
+        updatedAt: Date;
+    };
+    resident: {
+        tenantId: string;
+        id: string;
+        email: string;
+        role: import(".prisma/client").$Enums.Role;
+        phone: string | null;
+        createdAt: Date;
+        updatedAt: Date;
+        password: string | null;
+        firstName: string;
+        lastName: string;
+        avatarUrl: string | null;
+        isEmailVerified: boolean;
+        isActive: boolean;
+        flatNumber: string | null;
+        block: string | null;
+        floor: number | null;
+        lastLoginAt: Date | null;
+    };
+    manager: {
+        tenantId: string;
+        id: string;
+        email: string;
+        role: import(".prisma/client").$Enums.Role;
+        phone: string | null;
+        createdAt: Date;
+        updatedAt: Date;
+        password: string | null;
+        firstName: string;
+        lastName: string;
+        avatarUrl: string | null;
+        isEmailVerified: boolean;
+        isActive: boolean;
+        flatNumber: string | null;
+        block: string | null;
+        floor: number | null;
+        lastLoginAt: Date | null;
+    };
+}>;
+//# sourceMappingURL=helpers.d.ts.map

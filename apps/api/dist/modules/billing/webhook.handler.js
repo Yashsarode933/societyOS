@@ -24,8 +24,12 @@ const handleRazorpayWebhook = async (req, res) => {
         switch (event) {
             case 'payment.captured':
                 if (payload.payment?.entity.order_id) {
+                    // Idempotency: only update records that are not yet PAID
                     await db_1.prisma.payment.updateMany({
-                        where: { razorpayOrderId: payload.payment.entity.order_id },
+                        where: {
+                            razorpayOrderId: payload.payment.entity.order_id,
+                            status: { not: 'PAID' },
+                        },
                         data: {
                             status: 'PAID',
                             paidAt: new Date(),
