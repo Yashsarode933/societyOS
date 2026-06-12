@@ -14,7 +14,8 @@ export const createAnnouncement = async (req: Request, res: Response, next: Next
       authorName: `${(req.user as any)?.firstName || ''} ${(req.user as any)?.lastName || ''}`.trim() || req.user.email,
       isPinned: payload.isPinned,
       expiresAt: payload.expiresAt ? new Date(payload.expiresAt) : null,
-      }, req.user.id);
+        createdById: req.user.id,
+      });
     res.status(201).json(successResponse('Announcement created', ann));
   } catch (err) {
     next(err);
