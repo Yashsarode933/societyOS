@@ -10,4 +10,8 @@ const router = Router();
 // GET /api/audit - list audit logs (manager+, admin, super_admin)
 router.get('/', authorize(Role.MANAGER, Role.ADMIN, Role.SUPER_ADMIN), validate(listAuditSchema), AuditController.listAuditLogs);
 
+// GET /api/audit/export - export CSV (manager+, admin, super_admin)
+import * as AuditExportController from './audit.controller.export';
+router.get('/export', authorize(Role.MANAGER, Role.ADMIN, Role.SUPER_ADMIN), AuditExportController.exportAuditCsv);
+
 export default router;
