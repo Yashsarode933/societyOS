@@ -11,10 +11,10 @@ export const createAnnouncement = async (req: Request, res: Response, next: Next
       title: payload.title,
       content: payload.content,
       tenantId: req.tenantId,
-      authorName: `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email,
+      authorName: `${(req.user as any)?.firstName || ''} ${(req.user as any)?.lastName || ''}`.trim() || req.user.email,
       isPinned: payload.isPinned,
       expiresAt: payload.expiresAt ? new Date(payload.expiresAt) : null,
-    });
+      }, req.user.id);
     res.status(201).json(successResponse('Announcement created', ann));
   } catch (err) {
     next(err);
@@ -64,7 +64,7 @@ export const updateAnnouncement = async (req: Request, res: Response, next: Next
       content: req.body.content,
       isPinned: req.body.isPinned,
       expiresAt: req.body.expiresAt ? new Date(req.body.expiresAt) : null,
-    });
+    }, req.user.id);
     res.json(successResponse('Announcement updated', updated));
   } catch (err) {
     next(err);
@@ -76,7 +76,7 @@ export const deleteAnnouncement = async (req: Request, res: Response, next: Next
     if (!req.user || !req.tenantId) throw new AppError('Authentication required', 401);
     const { id } = req.params;
     if (typeof id !== 'string') throw new AppError('Announcement id is required', 400);
-    await AnnouncementsService.deleteAnnouncement(id, req.tenantId);
+    await AnnouncementsService.deleteAnnouncement(id, req.tenantId, req.user.id);
     res.json(successResponse('Announcement deleted', null));
   } catch (err) {
     next(err);

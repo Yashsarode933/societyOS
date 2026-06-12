@@ -9,6 +9,7 @@ export const createAnnouncement = async (data: {
   content: string;
   tenantId: string;
   authorName: string;
+  createdById: string;
   isPinned?: boolean;
   expiresAt?: Date | null;
 }) => {
@@ -25,7 +26,7 @@ export const createAnnouncement = async (data: {
 
   await recordAudit({
     tenantId: data.tenantId,
-    userId: null,
+    userId: data.createdById,
     action: 'CREATE',
     entity: 'Announcement',
     entityId: a.id,
@@ -80,7 +81,8 @@ export const getAnnouncementById = async (id: string, tenantId: string) => {
 export const updateAnnouncement = async (
   id: string,
   tenantId: string,
-  data: { title?: string; content?: string; isPinned?: boolean; expiresAt?: Date | null }
+  data: { title?: string; content?: string; isPinned?: boolean; expiresAt?: Date | null },
+  updatedById: string
 ) => {
   const existing = await prisma.announcement.findFirst({ where: { id, tenantId } });
   if (!existing) throw new AppError('Announcement not found', 404);
@@ -97,7 +99,7 @@ export const updateAnnouncement = async (
 
   await recordAudit({
     tenantId,
-    userId: null,
+    userId: updatedById,
     action: 'UPDATE',
     entity: 'Announcement',
     entityId: id,
@@ -109,12 +111,11 @@ export const updateAnnouncement = async (
 
   return updated;
 };
-
-export const deleteAnnouncement = async (id: string, tenantId: string) => {
+export const deleteAnnouncement = async (id: string, tenantId: string, deletedById: string) => {
   const existing = await prisma.announcement.findFirst({ where: { id, tenantId } });
   if (!existing) throw new AppError('Announcement not found', 404);
   await prisma.announcement.delete({ where: { id } });
-  await recordAudit({ tenantId, userId: null, action: 'DELETE', entity: 'Announcement', entityId: id, oldValue: { title: existing.title } });
+  await recordAudit({ tenantId, userId: deletedById, action: 'DELETE', entity: 'Announcement', entityId: id, oldValue: { title: existing.title } });
   try { getIO().to(`society:${tenantId}`).emit(SOCKET_EVENTS.ANNOUNCEMENT, { id, deleted: true }); } catch {}
   return true;
 };
