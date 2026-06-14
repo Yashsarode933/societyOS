@@ -2,16 +2,10 @@ import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../middleware/errorHandler';
 import * as AuditService from './audit.service';
 
-const toCsvRow = (obj: any, headers: string[]) => {
-  return headers
-    .map((h) => {
-      const v = obj[h];
-      if (v === null || v === undefined) return '';
-      const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-      // escape quotes
-      return '"' + s.replace(/"/g, '""') + '"';
-    })
-    .join(',');
+const escapeCsv = (v: any) => {
+  if (v === null || v === undefined) return '';
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return '"' + s.replace(/"/g, '""') + '"';
 };
 
 export const exportAuditCsv = async (req: Request, res: Response, next: NextFunction) => {
@@ -23,25 +17,57 @@ export const exportAuditCsv = async (req: Request, res: Response, next: NextFunc
     if (req.query.from) filters.from = new Date(String(req.query.from));
     if (req.query.to) filters.to = new Date(String(req.query.to));
 
-    // SUPER_ADMIN may pass tenantId query param to export platform logs
+    // Validate tenantId usage: only SUPER_ADMIN may pass tenantId to export platform-wide logs
     const requesterRole = req.user?.role;
-    const tenantId = requesterRole === 'SUPER_ADMIN' ? (req.query.tenantId as string | undefined) : req.tenantId;
+    const requestedTenantId = req.query.tenantId as string | undefined;
+    if (requestedTenantId && requesterRole !== 'SUPER_ADMIN') {
+      throw new AppError('Only super admin can specify tenantId for exports', 403);
+    }
 
-    // fetch large limit (cap to 5000 rows)
-    const result = await AuditService.queryAuditLogs(tenantId, { page: 1, limit: 5000 }, filters);
-    const rows = result.logs || [];
+    const tenantId = requesterRole === 'SUPER_ADMIN' ? requestedTenantId : req.tenantId;
 
+    // Stream CSV in pages to avoid buffering large payloads
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename="audit_logs_${new Date().toISOString().slice(0,10)}.csv"`);
 
-    if (rows.length === 0) {
-      res.send('');
-      return;
+    const headers = ['id','tenantId','userId','action','entity','entityId','oldValue','newValue','ipAddress','userAgent','createdAt'];
+    // write header
+    if (!res.write(headers.join(',') + '\n')) {
+      await new Promise((resolve) => res.once('drain', resolve));
     }
 
-    const headers = Object.keys(rows[0]);
-    const csv = [headers.join(','), ...rows.map((r: any) => toCsvRow(r, headers))].join('\n');
-    res.send(csv);
+    const pageSize = 1000;
+    let page = 1;
+    while (true) {
+      const result = await AuditService.queryAuditLogs(tenantId, { page, limit: pageSize }, filters);
+      const rows = result.logs || [];
+      if (!rows.length) break;
+
+      for (const r of rows) {
+        const row = [
+          escapeCsv(r.id),
+          escapeCsv(r.tenantId),
+          escapeCsv(r.userId),
+          escapeCsv(r.action),
+          escapeCsv(r.entity),
+          escapeCsv(r.entityId),
+          escapeCsv(r.oldValue),
+          escapeCsv(r.newValue),
+          escapeCsv(r.ipAddress),
+          escapeCsv(r.userAgent),
+          escapeCsv(r.createdAt),
+        ].join(',') + '\n';
+
+        if (!res.write(row)) {
+          await new Promise((resolve) => res.once('drain', resolve));
+        }
+      }
+
+      if (rows.length < pageSize) break;
+      page += 1;
+    }
+
+    res.end();
   } catch (err) {
     next(err);
   }
