@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../middleware/errorHandler';
 import * as AuditService from './audit.service';
+import { recordAudit } from './auditLog.service';
 
 const escapeCsv = (v: any) => {
   if (v === null || v === undefined) return '';
@@ -24,6 +25,11 @@ export const exportAuditCsv = async (req: Request, res: Response, next: NextFunc
       throw new AppError('Only super admin can specify tenantId for exports', 403);
     }
 
+    // Require tenantId for exports initiated by SUPER_ADMIN to ensure audit entries have tenant context
+    if (requesterRole === 'SUPER_ADMIN' && !requestedTenantId) {
+      throw new AppError('tenantId is required for exports by super admin', 400);
+    }
+
     const tenantId = requesterRole === 'SUPER_ADMIN' ? requestedTenantId : req.tenantId;
 
     // Stream CSV in pages to avoid buffering large payloads
@@ -38,6 +44,7 @@ export const exportAuditCsv = async (req: Request, res: Response, next: NextFunc
 
     const pageSize = 1000;
     let page = 1;
+    let totalExported = 0;
     while (true) {
       const result = await AuditService.queryAuditLogs(tenantId, { page, limit: pageSize }, filters);
       const rows = result.logs || [];
@@ -61,6 +68,7 @@ export const exportAuditCsv = async (req: Request, res: Response, next: NextFunc
         if (!res.write(row)) {
           await new Promise((resolve) => res.once('drain', resolve));
         }
+        totalExported += 1;
       }
 
       if (rows.length < pageSize) break;
@@ -68,6 +76,22 @@ export const exportAuditCsv = async (req: Request, res: Response, next: NextFunc
     }
 
     res.end();
+
+    // Record audit event for the export
+    try {
+      await recordAudit({
+        tenantId: tenantId as string,
+        userId: req.user?.id || 'unknown',
+        action: 'EXPORT',
+        entity: 'AuditLog',
+        entityId: null,
+        newValue: { filters, exported: totalExported },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string | undefined,
+      } as any);
+    } catch (e) {
+      // swallow audit errors
+    }
   } catch (err) {
     next(err);
   }
