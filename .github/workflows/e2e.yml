@@ -1,0 +1,85 @@
+name: Playwright E2E
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: societyos
+          POSTGRES_USER: societyos
+          POSTGRES_PASSWORD: societyos_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U societyos" --health-interval 5s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://societyos:societyos_password@127.0.0.1:5432/societyos
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: test-secret
+      REFRESH_TOKEN_SECRET: test-refresh-secret
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install API dependencies
+        run: npm ci --workspace=apps/api
+
+      - name: Install Web dependencies
+        run: npm ci --workspace=apps/web
+
+      - name: Run Prisma migrations
+        working-directory: apps/api
+        run: npx prisma migrate deploy
+
+      - name: Start API server
+        working-directory: apps/api
+        run: npm run dev &
+
+      - name: Start Web server
+        working-directory: apps/web
+        run: npm run dev &
+
+      - name: Wait for API healthy
+        run: |
+          for i in {1..30}; do
+            if curl -sS http://localhost:5000/health | grep -q "status"; then
+              echo "API healthy"; exit 0;
+            fi
+            sleep 2;
+          done
+          echo "API did not become healthy"; exit 1
+
+      - name: Install Playwright
+        working-directory: apps/web
+        run: |
+          npm ci --workspace=apps/web
+          npx playwright install --with-deps
+
+      - name: Run Playwright tests
+        working-directory: apps/web
+        run: npx playwright test --config=./e2e.config.ts --reporter=github
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0'
