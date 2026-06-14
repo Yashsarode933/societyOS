@@ -12,6 +12,8 @@ router.get('/', authorize(Role.MANAGER, Role.ADMIN, Role.SUPER_ADMIN), validate(
 
 // GET /api/audit/export - export CSV (manager+, admin, super_admin)
 import * as AuditExportController from './audit.controller.export';
-router.get('/export', authorize(Role.MANAGER, Role.ADMIN, Role.SUPER_ADMIN), AuditExportController.exportAuditCsv);
+import { exportRateLimit } from '../../middleware/rateLimit.middleware';
+// apply export-specific rate limiter
+router.get('/export', authorize(Role.MANAGER, Role.ADMIN, Role.SUPER_ADMIN), exportRateLimit, AuditExportController.exportAuditCsv);
 
 export default router;

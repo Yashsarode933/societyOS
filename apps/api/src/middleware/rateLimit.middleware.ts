@@ -33,3 +33,17 @@ export const apiRateLimit = isTestEnv
       standardHeaders: true,
       legacyHeaders: false,
     });
+
+export const exportRateLimit = isTestEnv
+  ? passthrough
+  : rateLimit({
+      windowMs: 60 * 60 * 1000, // 1 hour window
+      max: 5, // max 5 exports per hour per user/ip
+      keyGenerator: (req: any) => {
+        // prefer authenticated user id
+        return (req.user && req.user.id) || req.ip || req.headers['x-forwarded-for'] || '';
+      },
+      message: errorResponse('Too many export requests, please try again later'),
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
