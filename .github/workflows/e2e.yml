@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  schedule:
+    - cron: '0 0 * * *' # nightly at 00:00 UTC
 
 jobs:
   e2e:
@@ -41,6 +43,30 @@ jobs:
         with:
           node-version: 18
 
+      - name: Cache root npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-cache-${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: |
+            npm-cache-${{ runner.os }}-node-
+
+      - name: Cache apps/api node_modules
+        uses: actions/cache@v4
+        with:
+          path: apps/api/node_modules
+          key: api-node-modules-${{ runner.os }}-pkg-${{ hashFiles('apps/api/package-lock.json') }}
+          restore-keys: |
+            api-node-modules-${{ runner.os }}-
+
+      - name: Cache apps/web node_modules
+        uses: actions/cache@v4
+        with:
+          path: apps/web/node_modules
+          key: web-node-modules-${{ runner.os }}-pkg-${{ hashFiles('apps/web/package-lock.json') }}
+          restore-keys: |
+            web-node-modules-${{ runner.os }}-
+
       - name: Install root dependencies
         run: npm ci
 
@@ -54,13 +80,16 @@ jobs:
         working-directory: apps/api
         run: npx prisma migrate deploy
 
-      - name: Start API server
-        working-directory: apps/api
-        run: npm run dev &
+      - name: Build packages
+        run: npm run build --workspaces
 
-      - name: Start Web server
+      - name: Start API server (production build)
+        working-directory: apps/api
+        run: npm run start &
+
+      - name: Start Web server (production build)
         working-directory: apps/web
-        run: npm run dev &
+        run: npm run start &
 
       - name: Wait for API healthy
         run: |
@@ -74,12 +103,33 @@ jobs:
 
       - name: Install Playwright
         working-directory: apps/web
-        run: |
-          npm ci --workspace=apps/web
-          npx playwright install --with-deps
+        run: npx playwright install --with-deps
 
       - name: Run Playwright tests
         working-directory: apps/web
+        id: playwright
+        continue-on-error: false
         run: npx playwright test --config=./e2e.config.ts --reporter=github
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0'
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+
+      - name: Upload Playwright test-results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: apps/web/test-results
+
+      - name: Upload Playwright videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-videos
+          path: apps/web/test-results/**/video/*.webm
