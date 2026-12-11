@@ -11,3 +11,4 @@ playwright-report
 .env
 apps/mobile/.idea/
 apps/mobile/.expo/
+.cache_ggshield
