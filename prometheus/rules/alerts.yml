@@ -1,0 +1,52 @@
+groups:
+  - name: societyos-alerts
+    rules:
+      # Alert when API returns 5xx errors
+      - alert: APIHighErrorRate
+        expr: rate(http_server_requests_duration_seconds_count{status=~"5.."}[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate detected in SocietyOS API"
+          description: "API is returning {{ $value }} errors per second. Check the application logs."
+
+      # Alert when API is down
+      - alert: APIDown
+        expr: up{job="societyos-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SocietyOS API is down"
+          description: "The API service is not responding. Check the container status."
+
+      # Alert when database is slow
+      - alert: DatabaseSlowQueries
+        expr: http_server_requests_duration_seconds{job="societyos-api", handler="/api/*"} > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database queries are slow"
+          description: "API response times are exceeding 1 second."
+
+      # Alert when Redis is down
+      - alert: RedisDown
+        expr: up{job="societyos-redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "Redis cache/queue is not responding."
+
+      # Alert on high memory usage
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is above 85% on the host."
