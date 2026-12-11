@@ -1,0 +1,862 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id             String           @id @default(uuid())
+  name           String
+  slug           String           @unique
+  address        String?
+  city           String?
+  state          String?
+  pincode        String?
+  phone          String?
+  email          String?
+  logoUrl        String?
+  status         TenantStatus     @default(TRIAL)
+  plan           SubscriptionPlan @default(FREE)
+  razorpaySubId  String?
+  planExpiresAt  DateTime?
+  maxMembers     Int              @default(50)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  settings       Json             @default("{}")
+  currency       Currency         @default(INR)
+  customDomain   String?
+  primaryColor   String?
+  secondaryColor String?
+  amenities      Amenity[]
+  announcements  Announcement[]
+  apiKeys        ApiKey[]
+  auditLogs      AuditLog[]
+  bookings       Booking[]
+  complaints     Complaint[]
+  documents      Document[]
+  emailTemplates EmailTemplate[]
+  invites        Invite[]
+  notifications  Notification[]
+  payments       Payment[]
+  subscriptions  Subscription[]
+  tenantUsage    TenantUsage?
+  usageLogs      UsageLog[]
+  users          User[]
+  webhooks       Webhook[]
+  maintenances   Maintenance[]
+  visitors       Visitor[]
+  polls          Poll[]
+  pollVotes      PollVote[]
+  forumPosts     ForumPost[]
+  forumReplies   ForumReply[]
+  paymentPlans   PaymentPlan[]
+  parkingSlots   ParkingSlot[]
+  facilityInventory FacilityInventory[]
+  securityPatrols   SecurityPatrol[]
+
+  @@index([slug])
+  @@index([status])
+}
+
+model User {
+  id                       String         @id @default(uuid())
+  email                    String
+  password                 String?
+  firstName                String
+  lastName                 String
+  phone                    String?
+  avatarUrl                String?
+  role                     Role           @default(RESIDENT)
+  isEmailVerified          Boolean        @default(false)
+  isActive                 Boolean        @default(true)
+  flatNumber               String?
+  block                    String?
+  floor                    Int?
+  tenantId                 String
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  lastLoginAt              DateTime?
+  mfaEnabled               Boolean        @default(false)
+  mfaSecret                String?
+  mfaBackupCodes           String[]
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  vehicleMake              String?
+  vehicleModel             String?
+  vehicleNumber            String?
+  vehicleColor             String?
+  apiKeyCreated            ApiKey[]       @relation("createdApiKeys")
+  auditLogs                AuditLog[]
+  bookings                 Booking[]
+  complaintsAssigned       Complaint[]    @relation("complaintsAssigned")
+  complaintsRaised         Complaint[]    @relation("complaintsRaised")
+  documents                Document[]
+  sentInvites              Invite[]       @relation("sentInvites")
+  receivedInvites          Invite[]       @relation("receivedInvites")
+  notifications            Notification[]
+  payments                 Payment[]
+  refreshTokens            RefreshToken[]
+  maintenancesAssigned     Maintenance[]  @relation("maintenanceAssigned")
+  maintenancesRaised       Maintenance[]  @relation("maintenanceRaised")
+  visitors                 Visitor[]
+  pollsCreated             Poll[]         @relation("createdPolls")
+  pollVotes                PollVote[]
+  forumPosts               ForumPost[]
+  forumReplies             ForumReply[]
+  paymentPlans             PaymentPlan[]
+  parkingSlots             ParkingSlot[]
+  securityPatrols       SecurityPatrol[]
+  tenant                   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([email, tenantId])
+  @@index([tenantId])
+  @@index([role])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+model Invite {
+  id            String       @id @default(uuid())
+  email         String
+  tenantId      String
+  invitedById   String
+  invitedUserId String?
+  token         String       @unique
+  status        InviteStatus @default(PENDING)
+  expiresAt     DateTime
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  role          Role         @default(RESIDENT)
+  flatNumber    String?
+  block         String?
+  message       String?
+  invitedBy     User         @relation("sentInvites", fields: [invitedById], references: [id])
+  invitedUser   User?        @relation("receivedInvites", fields: [invitedUserId], references: [id])
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([email, tenantId])
+  @@index([tenantId])
+  @@index([token])
+  @@index([status])
+}
+
+model Complaint {
+  id           String             @id @default(uuid())
+  title        String
+  description  String
+  category     String
+  status       ComplaintStatus    @default(OPEN)
+  priority     ComplaintPriority  @default(MEDIUM)
+  tenantId     String
+  raisedById   String
+  assignedToId String?
+  resolvedAt   DateTime?
+  imageUrls    String[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  assignedTo   User?              @relation("complaintsAssigned", fields: [assignedToId], references: [id])
+  raisedBy     User               @relation("complaintsRaised", fields: [raisedById], references: [id])
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comments     ComplaintComment[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([raisedById])
+}
+
+model ComplaintComment {
+  id          String    @id @default(uuid())
+  content     String
+  complaintId String
+  authorName  String
+  createdAt   DateTime  @default(now())
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@index([complaintId])
+}
+
+model Amenity {
+  id           String            @id @default(uuid())
+  name         String
+  description  String?
+  capacity     Int               @default(1)
+  openTime     String            @default("06:00")
+  closeTime    String            @default("22:00")
+  pricePerHour Float             @default(0)
+  isActive     Boolean           @default(true)
+  imageUrl     String?
+  tenantId     String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookings     Booking[]
+  inventory    FacilityInventory[]
+
+  @@index([tenantId])
+}
+
+model FacilityInventory {
+  id             String           @id @default(uuid())
+  tenantId       String
+  amenityId      String?
+  name           String
+  description    String?
+  quantity       Int              @default(1)
+  unit           String           @default("pcs")
+  status         InventoryStatus  @default(GOOD)
+  location       String?
+  purchaseDate   DateTime?
+  warrantyExpiry DateTime?
+  lastMaintenance DateTime?
+  nextMaintenance DateTime?
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  amenity        Amenity?         @relation(fields: [amenityId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([amenityId])
+  @@index([status])
+}
+
+enum InventoryStatus {
+  GOOD
+  FAIR
+  POOR
+  MAINTENANCE
+  LOST
+}
+
+enum SecurityPatrolStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  MISSED
+}
+
+enum SecurityPatrolShift {
+  DAY
+  NIGHT
+  WEEKEND
+}
+
+model SecurityPatrol {
+  id          String              @id @default(uuid())
+  tenantId    String
+  guardId     String
+  date        DateTime
+  shift       SecurityPatrolShift @default(DAY)
+  status      SecurityPatrolStatus @default(SCHEDULED)
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+  notes       String?
+  route       String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  guard       User                @relation(fields: [guardId], references: [id])
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([guardId])
+  @@index([date])
+  @@index([status])
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  amenityId   String
+  userId      String
+  tenantId    String
+  date        DateTime
+  startTime   String
+  endTime     String
+  status      BookingStatus @default(PENDING)
+  totalAmount Float         @default(0)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  amenity     Amenity       @relation(fields: [amenityId], references: [id])
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([amenityId])
+  @@index([date])
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  tenantId          String
+  userId            String
+  amount            Float
+  description       String
+  status            PaymentStatus @default(PENDING)
+  dueDate           DateTime
+  paidAt            DateTime?
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  month             Int
+  year              Int
+  receiptUrl        String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  currency          Currency      @default(INR)
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user              User          @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model Subscription {
+  id                 String           @id @default(uuid())
+  tenantId           String
+  plan               SubscriptionPlan
+  status             String
+  razorpaySubId      String?          @unique
+  razorpayCustomerId String?
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  cancelAtPeriodEnd  Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  tenant             Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model PaymentPlan {
+  id           String        @id @default(uuid())
+  tenantId     String
+  userId       String
+  title        String
+  description  String?
+  totalAmount  Float
+  installmentAmount Float
+  totalInstallments Int
+  paidInstallments Int @default(0)
+  status       PaymentPlanStatus @default(PENDING)
+  dueDate      DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([status])
+}
+
+enum PaymentPlanStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model ParkingSlot {
+  id           String        @id @default(uuid())
+  tenantId     String
+  slotNumber   String
+  type         ParkingType   @default(RESIDENT)
+  isOccupied   Boolean       @default(false)
+  userId       String?
+  vehicleMake  String?
+  vehicleModel String?
+  vehicleNumber String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([slotNumber])
+}
+
+enum ParkingType {
+  RESIDENT
+  VISITOR
+  HANDICAPPED
+  TWO_WHEELER
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  key         String    @unique
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  createdById String
+  createdBy   User      @relation("createdApiKeys", fields: [createdById], references: [id])
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([key])
+}
+
+model Document {
+  id           String   @id @default(uuid())
+  name         String
+  description  String?
+  fileUrl      String
+  fileType     String
+  fileSize     Int
+  tenantId     String
+  uploadedById String
+  category     String   @default("general")
+  isPublic     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([tenantId])
+  @@index([category])
+}
+
+model Announcement {
+  id         String    @id @default(uuid())
+  title      String
+  content    String
+  tenantId   String
+  authorName String
+  isPinned   Boolean   @default(false)
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  tenantId  String
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([isRead])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  oldValue  Json?
+  newValue  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([entity])
+}
+
+model UsageLog {
+  id           String   @id @default(uuid())
+  tenantId     String
+  endpoint     String
+  method       String
+  responseTime Int
+  statusCode   Int
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([createdAt])
+}
+
+model TenantUsage {
+  id              String   @id @default(uuid())
+  tenantId        String   @unique
+  storageBytes    BigInt   @default(0)
+  apiCallsCount   Int      @default(0)
+  apiCallsDate    DateTime @default(now())
+  complaintsCount Int      @default(0)
+  membersCount    Int      @default(0)
+  documentsCount  Int      @default(0)
+  lastUpdatedAt   DateTime @default(now())
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model EmailTemplate {
+  id          String            @id @default(uuid())
+  tenantId    String
+  type        EmailTemplateType
+  name        String
+  subject     String
+  htmlContent String
+  variables   String[]          @default([])
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, type])
+  @@index([tenantId])
+  @@index([type])
+}
+
+model Webhook {
+  id           String            @id @default(uuid())
+  tenantId     String
+  url          String
+  events       WebhookEvent[]
+  secret       String
+  isActive     Boolean           @default(true)
+  lastDelivery DateTime?
+  failureCount Int               @default(0)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([tenantId])
+  @@index([isActive])
+}
+
+model WebhookDelivery {
+  id          String       @id @default(uuid())
+  webhookId   String
+  event       WebhookEvent
+  payload     Json
+  statusCode  Int?
+  response    String?
+  success     Boolean
+  error       String?
+  deliveredAt DateTime     @default(now())
+  webhook     Webhook      @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId])
+  @@index([deliveredAt])
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  RESIDENT
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+  CANCELLED
+}
+
+enum SubscriptionPlan {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  WAIVED
+  FAILED
+}
+
+enum NotificationType {
+  COMPLAINT_UPDATE
+  PAYMENT_DUE
+  BOOKING_CONFIRMED
+  ANNOUNCEMENT
+  SYSTEM
+  VISITOR_CHECKED_IN
+  POLL_CREATED
+  FORUM_POST
+  FORUM_REPLY
+}
+
+enum Currency {
+  INR
+  USD
+  EUR
+  GBP
+  AUD
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+model Maintenance {
+  id           String               @id @default(uuid())
+  title        String
+  description  String
+  category     MaintenanceCategory  @default(OTHER)
+  priority     MaintenancePriority  @default(MEDIUM)
+  status       MaintenanceStatus    @default(OPEN)
+  tenantId     String
+  raisedById   String
+  assignedToId String?
+  imageUrls    String[]
+  rejectReason String?
+  resolvedAt   DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  assignedTo   User?                @relation("maintenanceAssigned", fields: [assignedToId], references: [id])
+  raisedBy     User                 @relation("maintenanceRaised", fields: [raisedById], references: [id])
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comments     MaintenanceComment[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([raisedById])
+  @@index([assignedToId])
+}
+
+model MaintenanceComment {
+  id            String      @id @default(uuid())
+  content       String
+  maintenanceId String
+  authorName    String
+  createdAt     DateTime    @default(now())
+  maintenance   Maintenance @relation(fields: [maintenanceId], references: [id], onDelete: Cascade)
+
+  @@index([maintenanceId])
+}
+
+enum MaintenanceCategory {
+  PLUMBING
+  ELECTRICAL
+  CARPENTRY
+  HVAC
+  PAINTING
+  OTHER
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+enum EmailTemplateType {
+  WELCOME
+  PASSWORD_RESET
+  PAYMENT_REMINDER
+  PAYMENT_RECEIPT
+  INVITE
+  ANNOUNCEMENT
+}
+
+enum WebhookEvent {
+  COMPLAINT_CREATED
+  COMPLAINT_UPDATED
+  PAYMENT_COMPLETED
+  PAYMENT_DUE
+  BOOKING_CREATED
+  BOOKING_CONFIRMED
+  MEMBER_ADDED
+  MEMBER_REMOVED
+  ANNOUNCEMENT_PUBLISHED
+  VISITOR_CHECKED_IN
+  POLL_CREATED
+  POLL_VOTE
+  FORUM_POST_CREATED
+  FORUM_REPLY
+}
+
+model Visitor {
+  id          String          @id @default(uuid())
+  tenantId    String
+  hostId      String
+  name        String
+  phone       String?
+  email       String?
+  purpose     VisitorPurpose  @default(GUEST)
+  vehicleNo   String?
+  photoUrl    String?
+  status      VisitorStatus   @default(PENDING)
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  host        User            @relation(fields: [hostId], references: [id])
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([hostId])
+  @@index([status])
+  @@index([checkInAt])
+}
+
+enum VisitorPurpose {
+  GUEST
+  DELIVERY
+  SERVICE
+  OTHER
+}
+
+enum VisitorStatus {
+  PENDING
+  CHECKED_IN
+  CHECKED_OUT
+  REJECTED
+}
+
+model Poll {
+  id          String       @id @default(uuid())
+  tenantId    String
+  title       String
+  description String?
+  isActive    Boolean      @default(true)
+  expiresAt   DateTime?
+  createdById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  options     PollOption[]
+  votes       PollVote[]
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation("createdPolls", fields: [createdById], references: [id])
+
+  @@index([tenantId])
+  @@index([isActive])
+}
+
+model PollOption {
+  id     String     @id @default(uuid())
+  pollId String
+  text   String
+  order  Int        @default(0)
+  votes  PollVote[]
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  userId    String
+  tenantId  String
+  createdAt DateTime @default(now())
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([tenantId])
+  @@index([optionId])
+}
+
+model ForumPost {
+  id         String     @id @default(uuid())
+  tenantId   String
+  title      String
+  content    String
+  category   ForumCategory @default(GENERAL)
+  userId     String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  replies    ForumReply[]
+  user       User       @relation(fields: [userId], references: [id])
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+enum ForumCategory {
+  GENERAL
+  HELP
+  ANNOUNCEMENT
+  SUGGESTION
+}
+
+model ForumReply {
+  id        String   @id @default(uuid())
+  postId    String
+  content   String
+  userId    String
+  tenantId  String
+  createdAt DateTime @default(now())
+  post      ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([userId])
+  @@index([tenantId])
+}

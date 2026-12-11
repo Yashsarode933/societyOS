@@ -1,0 +1,13 @@
+node_modules
+.dist
+dist
+.next
+coverage
+apps/api/logs
+test-results
+playwright-report
+*.log
+.env.local
+.env
+apps/mobile/.idea/
+apps/mobile/.expo/

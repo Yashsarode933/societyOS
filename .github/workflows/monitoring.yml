@@ -1,0 +1,74 @@
+name: Monitoring & Alerting
+
+on:
+  schedule:
+    # Check production health every 5 minutes
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    name: Production Health Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API health endpoint
+        id: health
+        run: |
+          if [ -z "${{ secrets.PRODUCTION_API_URL }}" ]; then
+            echo "PRODUCTION_API_URL not set, skipping health check"
+            echo "skip=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          echo "skip=false" >> $GITHUB_OUTPUT
+
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ secrets.PRODUCTION_API_URL }}/health")
+          echo "status=$HTTP_STATUS" >> $GITHUB_OUTPUT
+
+          if [ "$HTTP_STATUS" != "200" ]; then
+            echo "Health check failed with status $HTTP_STATUS"
+            echo "healthy=false" >> $GITHUB_OUTPUT
+          else
+            echo "healthy=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send alert on failure
+        if: steps.health.outputs.skip == 'false' && steps.health.outputs.healthy == 'false'
+        uses: slackapi/slack-github-action@v1.25.0
+        with:
+          payload: |
+            {
+              "text": "🚨 SocietyOS Production Alert",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "🚨 *SocietyOS Production Alert*\nThe API health check failed with status ${{ steps.health.outputs.status }}\n\n<${{ secrets.PRODUCTION_API_URL }}/health|View Health Endpoint>"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  sentry-alerts:
+    name: Check Sentry for new issues
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Check for critical Sentry alerts
+        if: env.SENTRY_AUTH_TOKEN != ''
+        run: |
+          # Query Sentry API for unresolved critical issues in the last 15 minutes
+          ISSUES=$(curl -s -H "Authorization: Bearer ${{ secrets.SENTRY_AUTH_TOKEN }}" \
+            "https://sentry.io/api/0/projects/${{ github.repository_owner }}/societyos/issues/?query=is:unresolved&statsPeriod=15m" \
+            || echo "[]")
+
+          ISSUE_COUNT=$(echo "$ISSUES" | jq length 2>/dev/null || echo "0")
+
+          if [ "$ISSUE_COUNT" -gt "0" ]; then
+            echo "::warning::Sentry has $ISSUE_COUNT recent issues"
+            echo "issues=$ISSUE_COUNT" >> $GITHUB_OUTPUT
+          fi
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

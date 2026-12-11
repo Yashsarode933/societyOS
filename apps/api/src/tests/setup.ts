@@ -1,0 +1,76 @@
+import 'dotenv/config';
+import { execSync } from 'child_process';
+import { prisma } from '../config/db';
+import redis from '../config/redis';
+
+// Suppress Prisma query logging for cleaner test output
+const originalLogLevel = process.env.PRISMA_LOG_LEVEL;
+process.env.PRISMA_LOG_LEVEL = 'error';
+
+beforeAll(async () => {
+  execSync('npx prisma migrate deploy', {
+    env: { ...process.env },
+    stdio: 'inherit',
+    cwd: process.cwd(),
+  });
+  // Clear Redis cache before tests
+  await redis.flushall();
+}, 60000);
+
+afterAll(async () => {
+  process.env.PRISMA_LOG_LEVEL = originalLogLevel;
+  await prisma.$disconnect();
+  redis.disconnect();
+});
+
+beforeEach(async () => {
+  // Clean up before each test to ensure isolation
+  try {
+    await prisma.auditLog.deleteMany();
+    await prisma.invite.deleteMany();
+    await prisma.subscription.deleteMany();
+    await prisma.apiKey.deleteMany();
+    await prisma.emailTemplate.deleteMany();
+    await prisma.webhook.deleteMany();
+    await prisma.notification.deleteMany();
+    await prisma.payment.deleteMany();
+    await prisma.booking.deleteMany();
+    await prisma.complaintComment.deleteMany();
+    await prisma.complaint.deleteMany();
+    await prisma.amenity.deleteMany();
+    await prisma.document.deleteMany();
+    await prisma.announcement.deleteMany();
+    await prisma.tenantUsage.deleteMany();
+    await prisma.usageLog.deleteMany();
+    await prisma.refreshToken.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.tenant.deleteMany();
+  } catch {}
+});
+
+afterEach(async () => {
+  // Also clean up after in case of test failures
+  try {
+    await prisma.auditLog.deleteMany();
+    await prisma.invite.deleteMany();
+    await prisma.subscription.deleteMany();
+    await prisma.apiKey.deleteMany();
+    await prisma.emailTemplate.deleteMany();
+    await prisma.webhook.deleteMany();
+    await prisma.notification.deleteMany();
+    await prisma.payment.deleteMany();
+    await prisma.booking.deleteMany();
+    await prisma.complaintComment.deleteMany();
+    await prisma.complaint.deleteMany();
+    await prisma.amenity.deleteMany();
+    await prisma.document.deleteMany();
+    await prisma.announcement.deleteMany();
+    await prisma.tenantUsage.deleteMany();
+    await prisma.usageLog.deleteMany();
+    await prisma.refreshToken.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.tenant.deleteMany();
+    // Clear Redis after tests
+    await redis.flushall();
+  } catch {}
+});

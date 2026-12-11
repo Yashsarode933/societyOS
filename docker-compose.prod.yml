@@ -1,0 +1,207 @@
+# Production Docker Compose for SocietyOS
+# This configuration includes monitoring stack with Prometheus and Grafana
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: societyos-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-societyos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-societyos_password}
+      POSTGRES_DB: ${POSTGRES_DB:-societyos}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-societyos}']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    networks:
+      - societyos-network
+
+  # Redis Cache & Queue
+  redis:
+    image: redis:7-alpine
+    container_name: societyos-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy alllru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - societyos-network
+
+  # API Server
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: societyos-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-societyos}:${POSTGRES_PASSWORD:-societyos_password}@postgres:5432/${POSTGRES_DB:-societyos}
+      REDIS_URL: redis://redis:6379
+      # OpenTelemetry
+      OTEL_ENABLED: 'true'
+      OTEL_SERVICE_NAME: societyos-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      PROMETHEUS_PORT: 9464
+      # Sentry
+      SENTRY_DSN: ${SENTRY_DSN}
+      SENTRY_TRACES_SAMPLE_RATE: 0.1
+      SENTRY_PROFILES_SAMPLE_RATE: 0.01
+    ports:
+      - '5000:5000'
+      - '9464:9464' # Prometheus metrics endpoint
+    networks:
+      - societyos-network
+    security_opt:
+      - no-new-privileges:true
+    read_only: false
+    volumes:
+      - api_logs:/app/logs
+
+  # Web Application
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: societyos-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://api:5000
+      NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN}
+      SENTRY_DSN: ${SENTRY_DSN}
+    ports:
+      - '3000:3000'
+    networks:
+      - societyos-network
+    security_opt:
+      - no-new-privileges:true
+
+  # OpenTelemetry Collector (receives traces and metrics from API)
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.108.0
+    container_name: societyos-otel-collector
+    restart: unless-stopped
+    command: ['--config=/etc/otel-collector-config.yaml']
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - '4317:4317' # OTLP gRPC
+      - '4318:4318' # OTLP HTTP
+      - '9464:9464' # Prometheus metrics port mapped for host access
+    networks:
+      - societyos-network
+    depends_on:
+      - prometheus
+    security_opt:
+      - no-new-privileges:true
+
+  # Prometheus - Metrics storage and querying
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: societyos-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - '9090:9090'
+    networks:
+      - societyos-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    security_opt:
+      - no-new-privileges:true
+
+  # Grafana - Visualization dashboards
+  grafana:
+    image: grafana/grafana-enterprise:11.0.0
+    container_name: societyos-grafana
+    restart: unless-stopped
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - '3001:3000'
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SERVER_DOMAIN=${GRAFANA_DOMAIN:-localhost}
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    networks:
+      - societyos-network
+    depends_on:
+      - prometheus
+    security_opt:
+      - no-new-privileges:true
+
+  # Alertmanager - Handles alerts from Prometheus (email, Slack, PagerDuty)
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: societyos-alertmanager
+    restart: unless-stopped
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - '9093:9093'
+    networks:
+      - societyos-network
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - prometheus
+
+  # Nginx - Reverse proxy and load balancing
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: societyos-nginx
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - societyos-network
+    depends_on:
+      - api
+      - web
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+  api_logs:
+  nginx_logs:
+
+networks:
+  societyos-network:
+    driver: bridge
