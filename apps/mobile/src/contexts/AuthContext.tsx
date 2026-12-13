@@ -1,19 +1,52 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import axios from 'axios';
 import { API_BASE_URL, setAuthToken } from '../lib/api';
+import { Platform } from 'react-native';
+
+// Check if we're running in a native build (not Expo Go)
+const isNativeBuild = () => {
+  // Expo Go doesn't have native modules, so SecureStore won't work there
+  // We'll try to use SecureStore and fall back to memory if it fails
+  return Platform.OS !== 'web';
+};
 
 // Simple in-memory storage fallback (works in Expo Go without native modules)
 const memoryStorage: Record<string, string> = {};
 
 const storeItem = async (key: string, value: string) => {
+  if (isNativeBuild()) {
+    try {
+      await SecureStore.setItemAsync(key, value);
+      return;
+    } catch (error) {
+      console.warn('SecureStore unavailable, falling back to memory storage');
+    }
+  }
   memoryStorage[key] = value;
 };
 
 const getItem = async (key: string): Promise<string | null> => {
+  if (isNativeBuild()) {
+    try {
+      const value = await SecureStore.getItemAsync(key);
+      if (value !== null) return value;
+    } catch (error) {
+      console.warn('SecureStore unavailable, falling back to memory storage');
+    }
+  }
   return memoryStorage[key] || null;
 };
 
 const removeItem = async (key: string) => {
+  if (isNativeBuild()) {
+    try {
+      await SecureStore.deleteItemAsync(key);
+      return;
+    } catch (error) {
+      console.warn('SecureStore unavailable, falling back to memory storage');
+    }
+  }
   delete memoryStorage[key];
 };
 

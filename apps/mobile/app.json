@@ -8,7 +8,8 @@
     "userInterfaceStyle": "light",
     "scheme": "societyos",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-secure-store"
     ],
     "ios": {
       "supportsTablet": true
