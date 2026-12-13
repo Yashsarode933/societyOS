@@ -38,6 +38,7 @@ import paymentPlansRoutes from './modules/payment-plans/payment-plans.routes';
 import parkingRoutes from './modules/parking/parking.routes';
 import inventoryRoutes from './modules/inventory/inventory.routes';
 import patrolRoutes from './modules/security-patrol/patrol.routes';
+import demoRoutes from './modules/demo/demo.routes';
 
 const app = express();
 
@@ -195,6 +196,7 @@ app.use(
 app.use('/api/parking', authenticate, resolveTenant, parkingRoutes);
 app.use('/api/inventory', authenticate, resolveTenant, inventoryRoutes);
 app.use('/api/security-patrol', authenticate, resolveTenant, patrolRoutes);
+app.use('/api/demo', demoRoutes);
 app.use('/api/v1', publicApiRoutes);
 app.post('/api/webhooks/razorpay', handleRazorpayWebhook);
 
