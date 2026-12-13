@@ -5,7 +5,6 @@ import { withSentryConfig } from '@sentry/nextjs';
 const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.ANALYZE === 'true',
   analyzerMode: 'static',
-  reportFilename: 'bundle-analyzer-report.html',
   openAnalyzer: false,
 });
 
