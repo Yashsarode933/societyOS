@@ -85,6 +85,7 @@ describe('Parking API', () => {
   it('allows resident to release a parking slot', async () => {
     const { tenant, manager, resident } = await createTenantWithUsers('parking-release');
     const token = await loginAs(manager.email, tenant.slug);
+    const residentToken = await loginAs(resident.email, tenant.slug);
 
     // Create and assign slot
     await request(app)
