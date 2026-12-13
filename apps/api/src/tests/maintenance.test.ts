@@ -112,6 +112,7 @@ describe('Maintenance API', () => {
   it('rejects resident from deleting a maintenance request', async () => {
     const { tenant, manager, resident } = await createTenantWithUsers('maintenance-del-rbac');
     const token = await loginAs(manager.email, tenant.slug);
+    const residentToken = await loginAs(resident.email, tenant.slug);
 
     const createRes = await request(app)
       .post('/api/maintenance')
