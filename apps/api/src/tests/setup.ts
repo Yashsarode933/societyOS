@@ -8,11 +8,9 @@ const originalLogLevel = process.env.PRISMA_LOG_LEVEL;
 process.env.PRISMA_LOG_LEVEL = 'error';
 
 beforeAll(async () => {
-  execSync('npx prisma migrate deploy', {
-    env: { ...process.env },
-    stdio: 'inherit',
-    cwd: process.cwd(),
-  });
+  // Skip prisma migration in tests - database is already prepared
+// The test data cleanup in beforeEach/afterEach handles isolation
+
   // Clear Redis cache before tests
   await redis.flushall();
 }, 60000);
