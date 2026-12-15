@@ -49,22 +49,6 @@ jobs:
           restore-keys: |
             npm-cache-${{ runner.os }}-node-
 
-      - name: Cache apps/api node_modules
-        uses: actions/cache@v4
-        with:
-          path: apps/api/node_modules
-          key: api-node-modules-${{ runner.os }}-pkg-${{ hashFiles('apps/api/package-lock.json') }}
-          restore-keys: |
-            api-node-modules-${{ runner.os }}-
-
-      - name: Cache apps/web node_modules
-        uses: actions/cache@v4
-        with:
-          path: apps/web/node_modules
-          key: web-node-modules-${{ runner.os }}-pkg-${{ hashFiles('apps/web/package-lock.json') }}
-          restore-keys: |
-            web-node-modules-${{ runner.os }}-
-
       - name: Install dependencies
         run: npm ci --workspaces
 
