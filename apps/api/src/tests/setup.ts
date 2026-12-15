@@ -1,7 +1,6 @@
 import 'dotenv/config';
-import { execSync } from 'child_process';
 import { prisma } from '../config/db';
-import redis from '../config/redis';
+import redis, { waitForRedisReady } from '../config/redis';
 
 // Suppress Prisma query logging for cleaner test output
 const originalLogLevel = process.env.PRISMA_LOG_LEVEL;
@@ -11,7 +10,8 @@ beforeAll(async () => {
   // Skip prisma migration in tests - database is already prepared
 // The test data cleanup in beforeEach/afterEach handles isolation
 
-  // Clear Redis cache before tests
+  // Wait for Redis to be writable before clearing the test cache
+  await waitForRedisReady(10000);
   await redis.flushall();
 }, 60000);
 
