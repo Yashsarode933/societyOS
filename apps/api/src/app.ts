@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import csurf from 'csurf';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import compression from 'compression';
 import Sentry, { initSentry } from './config/sentry';
 import { prisma } from './config/db';
@@ -138,9 +139,11 @@ const checkHealth = async () => {
     checks.memory = 'error';
   }
 
-  // Disk check - check if we can write to logs directory
+  // Disk check - verify we can write to the temp directory
   try {
-    const testPath = path.join(__dirname, '../../logs/.healthcheck');
+    const dir = path.join(os.tmpdir(), 'societyos-health');
+    fs.mkdirSync(dir, { recursive: true });
+    const testPath = path.join(dir, '.healthcheck');
     fs.writeFileSync(testPath, 'ok');
     fs.unlinkSync(testPath);
     checks.disk = 'ok';
@@ -148,7 +151,9 @@ const checkHealth = async () => {
     checks.disk = 'error';
   }
 
-  const status: 'ok' | 'degraded' | 'error' = checks.db !== 'ok' || checks.redis !== 'ok' || checks.disk !== 'ok' ? 'degraded' : 'ok';
+  const critical = checks.db === 'error' || checks.redis === 'error';
+  const allOk = checks.db === 'ok' && checks.redis === 'ok' && checks.disk === 'ok' && checks.memory === 'ok';
+  const status: 'ok' | 'degraded' | 'error' = critical ? 'error' : allOk ? 'ok' : 'degraded';
   return {
     status,
     checks,
@@ -160,12 +165,12 @@ const checkHealth = async () => {
 
 app.get('/health', async (req, res) => {
   const health = await checkHealth();
-  res.status(health.status === 'ok' ? 200 : 503).json(health);
+  res.status(health.status === 'error' ? 503 : 200).json(health);
 });
 
 app.get('/api/health', async (req, res) => {
   const health = await checkHealth();
-  res.status(health.status === 'ok' ? 200 : 503).json(health);
+  res.status(health.status === 'error' ? 503 : 200).json(health);
 });
 
 // Routes
