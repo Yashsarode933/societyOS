@@ -2,50 +2,36 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import * as SecureStore from 'expo-secure-store';
 import axios from 'axios';
 import { API_BASE_URL, setAuthToken } from '../lib/api';
-import { Platform } from 'react-native';
 
-// Check if we're running in a native build (not Expo Go)
-const isNativeBuild = () => {
-  // Expo Go doesn't have native modules, so SecureStore won't work there
-  // We'll try to use SecureStore and fall back to memory if it fails
-  return Platform.OS !== 'web';
-};
-
-// Simple in-memory storage fallback (works in Expo Go without native modules)
+// In-memory fallback for when SecureStore is unavailable (Expo Go / web)
 const memoryStorage: Record<string, string> = {};
 
+// SecureStore in native builds; in-memory fallback for Expo Go / web
 const storeItem = async (key: string, value: string) => {
-  if (isNativeBuild()) {
-    try {
-      await SecureStore.setItemAsync(key, value);
-      return;
-    } catch (error) {
-      console.warn('SecureStore unavailable, falling back to memory storage');
-    }
+  try {
+    await SecureStore.setItemAsync(key, value);
+    return;
+  } catch {
+    memoryStorage[key] = value;
   }
-  memoryStorage[key] = value;
 };
 
 const getItem = async (key: string): Promise<string | null> => {
-  if (isNativeBuild()) {
-    try {
-      const value = await SecureStore.getItemAsync(key);
-      if (value !== null) return value;
-    } catch (error) {
-      console.warn('SecureStore unavailable, falling back to memory storage');
-    }
+  try {
+    const value = await SecureStore.getItemAsync(key);
+    if (value !== null) return value;
+  } catch {
+    // no-op
   }
-  return memoryStorage[key] || null;
+  return memoryStorage[key] ?? null;
 };
 
 const removeItem = async (key: string) => {
-  if (isNativeBuild()) {
-    try {
-      await SecureStore.deleteItemAsync(key);
-      return;
-    } catch (error) {
-      console.warn('SecureStore unavailable, falling back to memory storage');
-    }
+  try {
+    await SecureStore.deleteItemAsync(key);
+    return;
+  } catch {
+    // no-op
   }
   delete memoryStorage[key];
 };

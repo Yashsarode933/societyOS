@@ -1,0 +1,16 @@
+{
+  "build": {
+    "development": {
+      "releaseChannel": "development",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://localhost:5000/api"
+      }
+    },
+    "production": {
+      "releaseChannel": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "$EXPO_PUBLIC_API_URL"
+      }
+    }
+  }
+}
