@@ -79,14 +79,14 @@
 | Notifications | ✅ | Create, mark-read, pagination, tenant isolation |
 | Analytics | ✅ | Tenant analytics, SUPER_ADMIN platform analytics, RBAC |
 | **Visitor** | ✅ | Create, list, update, delete with owner scoping |
-| Poll | ❌ | No test files |
-| Forum | ❌ | No test files |
-| Parking | ❌ | No test files |
-| Payment Plans | ❌ | No test files |
-| Maintenance | ❌ | No test files |
-| Security Patrol | ❌ | No test files |
+| **Poll** | ✅ | Create, vote, change vote, RBAC, audit log |
+| **Forum** | ✅ | Posts, replies, categories, RBAC deletion, audit log |
+| **Parking** | ✅ | Slot CRUD, assign/release conflict, RBAC, audit log |
+| **Payment Plans** | ✅ | Installments, approve/pay/cancel flow, RBAC, audit log |
+| **Maintenance** | ✅ | Create, status flow, categories, assign, comments, RBAC |
+| **Security Patrol** | ✅ | CRUD, check-in/out, shifts, stats, RBAC, audit log |
 
-**Next priority:** Add test files for the 6 untested modules.
+**Next priority:** Fix pre-existing broken test files (societies, uploads, settings, api, webhooks, inventory) — they make unauthenticated requests and fail with 401/404.
 
 ---
 
@@ -140,8 +140,8 @@ apps/
 - [ ] Add test files for Security Patrol module
 
 ### Quality & Hardening
-- [ ] Mobile app: Replace in-memory auth storage with SecureStore for Expo Go → production
-- [ ] Mobile app: Add environment config for production API URL (currently hardcoded localhost)
+- [x] Mobile app: Replace in-memory auth storage with SecureStore for Expo Go → production
+- [x] Mobile app: Add environment config for production API URL (currently hardcoded localhost)
 - [ ] Verify deploy pipeline end-to-end (check Render/Vercel secrets, run smoke flow)
 - [ ] Add Playwright E2E tests to README (currently only Jest integration tests documented)
 
