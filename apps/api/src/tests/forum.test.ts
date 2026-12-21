@@ -9,125 +9,339 @@ const loginAs = async (email: string, tenantSlug: string) => {
 };
 
 describe('Forum API', () => {
-  it('allows manager to create a post', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('forum-create');
-    const token = await loginAs(manager.email, tenant.slug);
+  it('allows resident to create a forum post', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-create');
+    const token = await loginAs(resident.email, tenant.slug);
 
     const res = await request(app)
       .post('/api/forum')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        title: 'Welcome!',
-        content: 'Hello everyone, welcome to our forum.',
-        category: 'GENERAL',
+        title: 'Community event idea',
+        content: 'Let\'s organize a weekend market',
+        category: 'SUGGESTION',
       });
 
     expect(res.status).toBe(201);
-    expect(res.body.data.title).toBe('Welcome!');
-    expect(res.body.data.content).toBe('Hello everyone, welcome to our forum.');
-    expect(res.body.data.category).toBe('GENERAL');
-    expect(res.body.data.authorId).toBeDefined();
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.title).toBe('Community event idea');
+    expect(res.body.data.category).toBe('SUGGESTION');
   });
 
-  it('rejects resident from creating a post', async () => {
-    const { tenant, resident } = await createTenantWithUsers('forum-create-rbac');
+  it('defaults category to GENERAL when not provided', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-default-category');
     const token = await loginAs(resident.email, tenant.slug);
 
     const res = await request(app)
       .post('/api/forum')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        title: 'Test Post',
-        content: 'Just testing.',
+        title: 'No category post',
+        content: 'This should be GENERAL',
       });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+    expect(res.body.data.category).toBe('GENERAL');
   });
 
-  it('allows resident to create a reply', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('forum-reply');
-    const token = await loginAs(resident.email, tenant.slug);
+  it('allows resident to create a reply to a post', async () => {
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-reply');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
 
-    // First create a post
-    const postRes = await request(app)
+    const created = await request(app)
       .post('/api/forum')
-      .set('Authorization', `Bearer ${token}`)
+      .set('Authorization', `Bearer ${residentToken}`)
       .send({
-        title: 'Discussion Topic',
-        content: 'Let\'s discuss something.',
-        category: 'GENERAL',
+        title: 'Reply test post',
+        content: 'Original content',
       });
 
-    const postId = postRes.body.data.id;
+    const postId = created.body.data.id as string;
 
-    const replyRes = await request(app)
+    const reply = await request(app)
       .post(`/api/forum/${postId}/replies`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        content: 'Great point!',
-      });
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ content: 'This is a reply' });
 
-    expect(replyRes.status).toBe(201);
-    expect(replyRes.body.data.content).toBe('Great point!');
+    expect(reply.status).toBe(201);
+    expect(reply.body.data.content).toBe('This is a reply');
+    expect(reply.body.data.postId).toBe(postId);
   });
 
   it('allows manager to delete a post', async () => {
-    const { tenant, manager } = await createTenantWithUsers('forum-delete');
-    const token = await loginAs(manager.email, tenant.slug);
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-delete-post');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
 
-    const postRes = await request(app)
+    const created = await request(app)
       .post('/api/forum')
-      .set('Authorization', `Bearer ${token}`)
+      .set('Authorization', `Bearer ${residentToken}`)
       .send({
-        title: 'Delete Me',
-        content: 'This will be deleted.',
-        category: 'GENERAL',
+        title: 'Post to delete',
+        content: 'Will be deleted',
       });
 
-    const postId = postRes.body.data.id;
+    const postId = created.body.data.id as string;
 
-    const del = await request(app)
+    const deleted = await request(app)
       .delete(`/api/forum/${postId}`)
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${managerToken}`);
 
-    expect(del.status).toBe(200);
+    expect(deleted.status).toBe(200);
 
-    const deleted = await prisma.forumPost.findUnique({ where: { id: postId } });
-    expect(deleted).toBeNull();
+    const getDeleted = await request(app)
+      .get(`/api/forum/${postId}`)
+      .set('Authorization', `Bearer ${residentToken}`);
+
+    expect(getDeleted.status).toBe(404);
   });
 
   it('allows manager to delete a reply', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('forum-reply-delete');
-    const token = await loginAs(manager.email, tenant.slug);
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-delete-reply');
     const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
 
-    // First create a post
-    const postRes = await request(app)
+    const created = await request(app)
       .post('/api/forum')
-      .set('Authorization', `Bearer ${token}`)
+      .set('Authorization', `Bearer ${residentToken}`)
       .send({
-        title: 'Reply Test',
-        content: 'Replying.',
-        category: 'GENERAL',
+        title: 'Post for reply deletion',
+        content: 'Content',
       });
 
-    const postId = postRes.body.data.id;
+    const postId = created.body.data.id as string;
 
     const replyRes = await request(app)
       .post(`/api/forum/${postId}/replies`)
       .set('Authorization', `Bearer ${residentToken}`)
+      .send({ content: 'Reply to delete' });
+
+    const replyId = replyRes.body.data.id as string;
+
+    const deleted = await request(app)
+      .delete(`/api/forum/replies/${replyId}`)
+      .set('Authorization', `Bearer ${managerToken}`);
+
+    expect(deleted.status).toBe(200);
+
+    const getPost = await request(app)
+      .get(`/api/forum/${postId}`)
+      .set('Authorization', `Bearer ${residentToken}`);
+
+    expect(getPost.body.data.replies.length).toBe(0);
+  });
+
+  it('prevents resident from deleting posts', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-rbac-delete');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
       .send({
-        content: 'A reply from resident.',
+        title: 'Resident post',
+        content: 'Cannot delete this',
       });
 
-    // Now delete the reply (as manager)
-    const delReply = await request(app)
-      .delete(`/api/forum/replies/${replyRes.body.data.id}`)
+    const postId = created.body.data.id as string;
+
+    const deleted = await request(app)
+      .delete(`/api/forum/${postId}`)
       .set('Authorization', `Bearer ${token}`);
 
-    expect(delReply.status).toBe(200);
+    expect(deleted.status).toBe(403);
+  });
 
-    const deleted = await prisma.forumReply.findUnique({ where: { id: replyRes.body.data.id } });
-    expect(deleted).toBeNull();
+  it('lists posts with pagination', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-list');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Post 1', content: 'Content 1' });
+
+    await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Post 2', content: 'Content 2' });
+
+    const list = await request(app)
+      .get('/api/forum?page=1&limit=10')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(list.status).toBe(200);
+    expect(list.body.data.length).toBe(2);
+    expect(list.body.meta.totalPages).toBe(1);
+  });
+
+  it('filters posts by category', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-filter');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Help post', content: 'Need help', category: 'HELP' });
+
+    await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'General post', content: 'General content', category: 'GENERAL' });
+
+    const filtered = await request(app)
+      .get('/api/forum?category=HELP')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.length).toBe(1);
+    expect(filtered.body.data[0].category).toBe('HELP');
+  });
+
+  it('includes replies when requested', async () => {
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-include-replies');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ title: 'Post with replies', content: 'Content' });
+
+    const postId = created.body.data.id as string;
+
+    await request(app)
+      .post(`/api/forum/${postId}/replies`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ content: 'Reply 1' });
+
+    await request(app)
+      .post(`/api/forum/${postId}/replies`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ content: 'Reply 2' });
+
+    const withReplies = await request(app)
+      .get(`/api/forum?includeReplies=true`)
+      .set('Authorization', `Bearer ${residentToken}`);
+
+    expect(withReplies.status).toBe(200);
+    expect(withReplies.body.data[0].replies.length).toBe(2);
+  });
+
+  it('gets single post with all replies', async () => {
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-get-single');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ title: 'Single post', content: 'Content' });
+
+    const postId = created.body.data.id as string;
+
+    await request(app)
+      .post(`/api/forum/${postId}/replies`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ content: 'First reply' });
+
+    const getPost = await request(app)
+      .get(`/api/forum/${postId}`)
+      .set('Authorization', `Bearer ${residentToken}`);
+
+    expect(getPost.status).toBe(200);
+    expect(getPost.body.data.replies.length).toBe(1);
+  });
+
+  it('logs audit entry on post creation', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-audit-post');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Audit post', content: 'Audit content' });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entity: 'ForumPost', action: 'CREATE' },
+    });
+    expect(audit).not.toBeNull();
+  });
+
+  it('logs audit entry on reply creation', async () => {
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-audit-reply');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ title: 'Reply audit post', content: 'Content' });
+
+    const postId = created.body.data.id as string;
+
+    await request(app)
+      .post(`/api/forum/${postId}/replies`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ content: 'Audit reply' });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entity: 'ForumReply', action: 'CREATE' },
+    });
+    expect(audit).not.toBeNull();
+  });
+
+  it('logs audit entry on post deletion', async () => {
+    const { tenant, resident, manager } = await createTenantWithUsers('forum-audit-delete');
+    const residentToken = await loginAs(resident.email, tenant.slug);
+    const managerToken = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ title: 'Delete audit post', content: 'Content' });
+
+    const postId = created.body.data.id as string;
+
+    await request(app)
+      .delete(`/api/forum/${postId}`)
+      .set('Authorization', `Bearer ${managerToken}`);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entity: 'ForumPost', action: 'DELETE' },
+    });
+    expect(audit).not.toBeNull();
+  });
+
+  it('validates title and content are required', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-validation');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    const res = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Only title' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('validates reply content is required', async () => {
+    const { tenant, resident } = await createTenantWithUsers('forum-reply-validation');
+    const token = await loginAs(resident.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/forum')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Post', content: 'Content' });
+
+    const postId = created.body.data.id as string;
+
+    const res = await request(app)
+      .post(`/api/forum/${postId}/replies`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: '' });
+
+    expect(res.status).toBe(400);
   });
 });

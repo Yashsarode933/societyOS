@@ -77,9 +77,9 @@ describe('Inventory API', () => {
       .set('Authorization', `Bearer ${token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data.items.length).toBeGreaterThanOrEqual(2);
-    expect(res.body.data.total).toBeGreaterThanOrEqual(2);
-    expect(res.body.data.page).toBe(1);
+    expect(res.body.data.length).toBeGreaterThanOrEqual(2);
+    expect(res.body.meta.total).toBeGreaterThanOrEqual(2);
+    expect(res.body.meta.page).toBe(1);
   });
 
   it('filters by status', async () => {
@@ -96,7 +96,7 @@ describe('Inventory API', () => {
       .set('Authorization', `Bearer ${token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data.items.every((i: any) => i.status === 'GOOD')).toBe(true);
+    expect(res.body.data.every((i: any) => i.status === 'GOOD')).toBe(true);
   });
 
   it('gets inventory stats', async () => {

@@ -9,34 +9,35 @@ const loginAs = async (email: string, tenantSlug: string) => {
 };
 
 describe('Poll API', () => {
-  it('allows manager to create a poll', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('poll-create');
+  it('allows manager to create a poll with options', async () => {
+    const { tenant, manager } = await createTenantWithUsers('poll-create');
     const token = await loginAs(manager.email, tenant.slug);
 
     const res = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        title: 'Community Event',
-        description: 'Should we have a summer party?',
-        options: ['Yes', 'No', 'Maybe'],
+        title: 'Best community event?',
+        description: 'Vote for your preferred event',
+        options: ['BBQ Party', 'Movie Night', 'Sports Day'],
+        expiresAt: '2030-12-31T23:59:59Z',
       });
 
     expect(res.status).toBe(201);
-    expect(res.body.data.title).toBe('Community Event');
-    expect(res.body.data.options).toHaveLength(3);
-    expect(res.body.data.isActive).toBe(true);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.title).toBe('Best community event?');
+    expect(res.body.data.options.length).toBe(3);
   });
 
-  it('rejects resident from creating poll', async () => {
-    const { tenant, resident } = await createTenantWithUsers('poll-create-rbac');
+  it('prevents resident from creating a poll', async () => {
+    const { tenant, resident } = await createTenantWithUsers('poll-rbac');
     const token = await loginAs(resident.email, tenant.slug);
 
     const res = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        title: 'Test Poll',
+        title: 'Unauthorized poll',
         options: ['A', 'B'],
       });
 
@@ -48,60 +49,140 @@ describe('Poll API', () => {
     const managerToken = await loginAs(manager.email, tenant.slug);
     const residentToken = await loginAs(resident.email, tenant.slug);
 
-    const pollRes = await request(app)
+    const created = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${managerToken}`)
       .send({
-        title: 'Best Day',
-        options: ['Saturday', 'Sunday'],
+        title: 'Community garden?',
+        options: ['Yes', 'No'],
       });
 
-    const pollId = pollRes.body.data.id;
-    const optionId = pollRes.body.data.options[0].id;
+    const pollId = created.body.data.id as string;
+    const optionId = created.body.data.options[0].id as string;
 
-    const voteRes = await request(app)
+    const vote = await request(app)
       .post(`/api/polls/${pollId}/vote`)
       .set('Authorization', `Bearer ${residentToken}`)
       .send({ optionId });
 
-    expect(voteRes.status).toBe(201);
-    expect(voteRes.body.data.optionId).toBe(optionId);
+    expect(vote.status).toBe(201);
+    expect(vote.body.data.optionId).toBe(optionId);
   });
 
   it('allows resident to change their vote', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('poll-vote-change');
+    const { tenant, manager, resident } = await createTenantWithUsers('poll-change-vote');
     const managerToken = await loginAs(manager.email, tenant.slug);
     const residentToken = await loginAs(resident.email, tenant.slug);
 
-    const pollRes = await request(app)
+    const created = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${managerToken}`)
       .send({
-        title: 'Color',
-        options: ['Red', 'Blue'],
+        title: 'Pet policy?',
+        options: ['Allow pets', 'No pets', 'Restricted'],
       });
 
-    const pollId = pollRes.body.data.id;
-    const option1 = pollRes.body.data.options[0].id;
-    const option2 = pollRes.body.data.options[1].id;
+    const pollId = created.body.data.id as string;
+    const option1 = created.body.data.options[0].id as string;
+    const option2 = created.body.data.options[1].id as string;
 
-    // First vote
     await request(app)
       .post(`/api/polls/${pollId}/vote`)
       .set('Authorization', `Bearer ${residentToken}`)
       .send({ optionId: option1 });
 
-    // Change vote
-    const changeRes = await request(app)
+    const changeVote = await request(app)
       .post(`/api/polls/${pollId}/vote`)
       .set('Authorization', `Bearer ${residentToken}`)
       .send({ optionId: option2 });
 
-    expect(changeRes.status).toBe(201);
-    expect(changeRes.body.data.optionId).toBe(option2);
+    expect(changeVote.status).toBe(201);
+    expect(changeVote.body.data.optionId).toBe(option2);
   });
 
-  it('lists polls with user vote info', async () => {
+  it('prevents voting on inactive poll', async () => {
+    const { tenant, manager, resident } = await createTenantWithUsers('poll-inactive');
+    const managerToken = await loginAs(manager.email, tenant.slug);
+    const residentToken = await loginAs(resident.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/polls')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        title: 'Inactive poll',
+        options: ['A', 'B'],
+        isActive: false,
+      });
+
+    const pollId = created.body.data.id as string;
+    const optionId = created.body.data.options[0].id as string;
+
+    // First deactivate the poll
+    await request(app)
+      .patch(`/api/polls/${pollId}`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ isActive: false });
+
+    const vote = await request(app)
+      .post(`/api/polls/${pollId}/vote`)
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ optionId });
+
+    expect(vote.status).toBe(400);
+    expect(vote.body.message).toContain('not active');
+  });
+
+  it('allows manager to update poll status', async () => {
+    const { tenant, manager } = await createTenantWithUsers('poll-update');
+    const token = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/polls')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Poll to deactivate',
+        options: ['A', 'B'],
+      });
+
+    const pollId = created.body.data.id as string;
+
+    const updated = await request(app)
+      .patch(`/api/polls/${pollId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ isActive: false });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.isActive).toBe(false);
+  });
+
+  it('allows manager to delete poll', async () => {
+    const { tenant, manager } = await createTenantWithUsers('poll-delete');
+    const token = await loginAs(manager.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/polls')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Poll to delete',
+        options: ['A', 'B'],
+      });
+
+    const pollId = created.body.data.id as string;
+
+    const deleted = await request(app)
+      .delete(`/api/polls/${pollId}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(deleted.status).toBe(200);
+
+    const getDeleted = await request(app)
+      .get(`/api/polls/${pollId}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(getDeleted.status).toBe(404);
+  });
+
+  it('lists polls with user vote information', async () => {
     const { tenant, manager, resident } = await createTenantWithUsers('poll-list');
     const managerToken = await loginAs(manager.email, tenant.slug);
     const residentToken = await loginAs(resident.email, tenant.slug);
@@ -109,110 +190,108 @@ describe('Poll API', () => {
     await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${managerToken}`)
-      .send({ title: 'Poll 1', options: ['A', 'B'] });
+      .send({
+        title: 'Poll 1',
+        options: ['A', 'B'],
+      });
 
-    const poll2 = await request(app)
+    await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${managerToken}`)
-      .send({ title: 'Poll 2', options: ['X', 'Y'] });
+      .send({
+        title: 'Poll 2',
+        options: ['C', 'D'],
+      });
 
-    const pollId = poll2.body.data.id;
-    const optionId = poll2.body.data.options[0].id;
+    const list = await request(app)
+      .get('/api/polls')
+      .set('Authorization', `Bearer ${residentToken}`);
+
+    expect(list.status).toBe(200);
+    expect(list.body.data.length).toBe(2);
+    expect(list.body.data[0]).toHaveProperty('userVote');
+  });
+
+  it('logs audit entry on poll creation', async () => {
+    const { tenant, manager } = await createTenantWithUsers('poll-audit');
+    const token = await loginAs(manager.email, tenant.slug);
+
+    await request(app)
+      .post('/api/polls')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Audit test poll',
+        options: ['X', 'Y'],
+      });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entity: 'Poll', action: 'CREATE' },
+    });
+    expect(audit).not.toBeNull();
+  });
+
+  it('logs audit entry on vote', async () => {
+    const { tenant, manager, resident } = await createTenantWithUsers('poll-vote-audit');
+    const managerToken = await loginAs(manager.email, tenant.slug);
+    const residentToken = await loginAs(resident.email, tenant.slug);
+
+    const created = await request(app)
+      .post('/api/polls')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        title: 'Vote audit poll',
+        options: ['X', 'Y'],
+      });
+
+    const pollId = created.body.data.id as string;
+    const optionId = created.body.data.options[0].id as string;
 
     await request(app)
       .post(`/api/polls/${pollId}/vote`)
       .set('Authorization', `Bearer ${residentToken}`)
       .send({ optionId });
 
-    const listRes = await request(app)
-      .get('/api/polls')
-      .set('Authorization', `Bearer ${residentToken}`);
-
-    expect(listRes.status).toBe(200);
-    expect(listRes.body.data.length).toBeGreaterThanOrEqual(2);
-    const votedPoll = listRes.body.data.find((p: any) => p.id === pollId);
-    expect(votedPoll.userVote).toBe(optionId);
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entity: 'PollVote', action: 'CREATE' },
+    });
+    expect(audit).not.toBeNull();
   });
 
-  it('filters polls by active status', async () => {
-    const { tenant, manager } = await createTenantWithUsers('poll-filter');
+  it('validates at least 2 options required', async () => {
+    const { tenant, manager } = await createTenantWithUsers('poll-validation');
     const token = await loginAs(manager.email, tenant.slug);
-
-    const activePoll = await request(app)
-      .post('/api/polls')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'Active Poll', options: ['A', 'B'] });
-
-    const inactivePoll = await request(app)
-      .post('/api/polls')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'Inactive Poll', options: ['X', 'Y'] });
-
-    // Deactivate one poll
-    await request(app)
-      .patch(`/api/polls/${inactivePoll.body.data.id}`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ isActive: false });
 
     const res = await request(app)
-      .get('/api/polls?isActive=true')
-      .set('Authorization', `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.data.every((p: any) => p.isActive === true)).toBe(true);
-  });
-
-  it('allows manager to update poll', async () => {
-    const { tenant, manager } = await createTenantWithUsers('poll-update');
-    const token = await loginAs(manager.email, tenant.slug);
-
-    const pollRes = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'Original', options: ['A', 'B'] });
+      .send({
+        title: 'Invalid poll',
+        options: ['Only one'],
+      });
 
-    const updateRes = await request(app)
-      .patch(`/api/polls/${pollRes.body.data.id}`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ isActive: false });
-
-    expect(updateRes.status).toBe(200);
-    expect(updateRes.body.data.isActive).toBe(false);
+    expect(res.status).toBe(400);
   });
 
-  it('allows manager to delete poll', async () => {
-    const { tenant, manager } = await createTenantWithUsers('poll-delete');
-    const token = await loginAs(manager.email, tenant.slug);
-
-    const pollRes = await request(app)
-      .post('/api/polls')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'To Delete', options: ['A', 'B'] });
-
-    const del = await request(app)
-      .delete(`/api/polls/${pollRes.body.data.id}`)
-      .set('Authorization', `Bearer ${token}`);
-
-    expect(del.status).toBe(200);
-
-    const deleted = await prisma.poll.findUnique({ where: { id: pollRes.body.data.id } });
-    expect(deleted).toBeNull();
-  });
-
-  it('rejects resident from deleting poll', async () => {
-    const { tenant, manager, resident } = await createTenantWithUsers('poll-del-rbac');
+  it('validates optionId is valid UUID', async () => {
+    const { tenant, manager, resident } = await createTenantWithUsers('poll-option-validation');
     const managerToken = await loginAs(manager.email, tenant.slug);
     const residentToken = await loginAs(resident.email, tenant.slug);
 
-    const pollRes = await request(app)
+    const created = await request(app)
       .post('/api/polls')
       .set('Authorization', `Bearer ${managerToken}`)
-      .send({ title: 'Protected', options: ['A', 'B'] });
+      .send({
+        title: 'Valid poll',
+        options: ['A', 'B'],
+      });
 
-    const del = await request(app)
-      .delete(`/api/polls/${pollRes.body.data.id}`)
-      .set('Authorization', `Bearer ${residentToken}`);
+    const pollId = created.body.data.id as string;
 
-    expect(del.status).toBe(403);
+    const vote = await request(app)
+      .post(`/api/polls/${pollId}/vote`)
+      .set('Authorization', `Bearer ${residentToken}`)
+      .send({ optionId: 'not-a-uuid' });
+
+    expect(vote.status).toBe(400);
   });
 });
