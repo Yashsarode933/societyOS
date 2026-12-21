@@ -8,6 +8,7 @@ RUN npm install
 
 COPY packages /app/packages
 COPY apps/api ./
+RUN mkdir -p logs uploads tmp
 
 # Make "@societyos/types" resolvable (workspace link normally done by npm)
 RUN mkdir -p node_modules/@societyos \
