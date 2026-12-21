@@ -12,3 +12,4 @@ playwright-report
 apps/mobile/.idea/
 apps/mobile/.expo/
 .cache_ggshield
+graphify-out/
