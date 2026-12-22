@@ -1,8 +1,21 @@
 import { Request } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { RedisReply, RedisStore } from 'rate-limit-redis';
-import redis from '../config/redis';
+import Redis from 'ioredis';
+import logger from '../config/logger';
 import { errorResponse } from '../utils/apiResponse';
+
+// Dedicated connection for the rate limiter. It must queue commands while
+// connecting (enableOfflineQueue: true) — the shared health-check client in
+// config/redis has enableOfflineQueue: false, so RedisStore construction at
+// import time threw "Stream isn't writeable" before the socket was ready.
+// Queueing keeps limits enforced once Redis is up and never weakens them.
+const rateLimitRedis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
+  maxRetriesPerRequest: null,
+  enableOfflineQueue: true,
+});
+rateLimitRedis.on('connect', () => logger.info('Rate-limit Redis connected'));
+rateLimitRedis.on('error', (err) => logger.warn('Rate-limit Redis unavailable:', (err as Error).message));
 
 const passthrough = (_req: unknown, _res: unknown, next: () => void) => next();
 const shouldBypassRateLimit =
@@ -16,7 +29,7 @@ const createRedisStore = (prefix: string) => {
     return new RedisStore({
       prefix,
       sendCommand: (command: string, ...args: string[]) =>
-        redis.call(command, args) as Promise<RedisReply>,
+        rateLimitRedis.call(command, args) as Promise<RedisReply>,
     });
   } catch {
     return null;

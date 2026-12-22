@@ -27,14 +27,11 @@ const defaultJobOptions: JobsOptions = {
   removeOnFail: { age: 30 * 24 * 60 * 60, count: 500 },
 };
 
-// Check if Redis connection is working
+// Check if Redis connection is working. isReady, not ping(): with
+// maxRetriesPerRequest: null a queued ping would hang forever while
+// connecting, instead of failing fast like the old maxRetriesPerRequest: 1.
 const checkRedisConnection = async (): Promise<boolean> => {
-  try {
-    await queueConnection.ping();
-    return true;
-  } catch {
-    return false;
-  }
+  return queueConnection.status === 'ready';
 };
 
 // Try to create queue, return null if Redis unavailable

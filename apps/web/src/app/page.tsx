@@ -22,7 +22,7 @@ export default function LandingPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link
-              href="/auth/register"
+              href="/register"
               className="bg-blue-600 text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-blue-700 transition-colors"
             >
               Start Free Trial
@@ -103,7 +103,7 @@ export default function LandingPage() {
                   ))}
                 </ul>
                 <Link
-                  href="/auth/register"
+                  href="/register"
                   className={`block w-full text-center py-3 rounded-lg font-semibold transition-colors ${
                     plan.popular
                       ? 'bg-blue-600 text-white hover:bg-blue-700'
@@ -128,7 +128,7 @@ export default function LandingPage() {
             Join hundreds of communities using SocietyOS. Start your 30-day free trial today.
           </p>
           <Link
-            href="/auth/register"
+            href="/register"
             className="bg-white text-blue-600 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-blue-50 transition-colors inline-block"
           >
             Start Free Trial
@@ -149,7 +149,7 @@ export default function LandingPage() {
               <ul className="space-y-2 text-sm">
                 <li><Link href="#features" className="hover:text-white">Features</Link></li>
                 <li><Link href="#pricing" className="hover:text-white">Pricing</Link></li>
-                <li><Link href="/auth/login" className="hover:text-white">Login</Link></li>
+                <li><Link href="/login" className="hover:text-white">Login</Link></li>
               </ul>
             </div>
             <div>

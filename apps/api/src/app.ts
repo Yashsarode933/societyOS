@@ -130,11 +130,10 @@ const checkHealth = async () => {
 
   // If Redis is not available, don't mark as error - it's optional for development
 
-  // Memory check - alert if usage is high
+  // Memory check - alert if RSS is high
   try {
-    const memoryUsage = process.memoryUsage();
-    const memoryUsedPercent = (memoryUsage.heapUsed / memoryUsage.heapTotal) * 100;
-    checks.memory = memoryUsedPercent > 85 ? 'degraded' : 'ok';
+    const rssMb = process.memoryUsage().rss / 1024 / 1024;
+    checks.memory = rssMb > 400 ? 'degraded' : 'ok';
   } catch {
     checks.memory = 'error';
   }
