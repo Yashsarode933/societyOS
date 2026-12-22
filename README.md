@@ -2,7 +2,7 @@
 
 Production-grade multi-tenant SaaS platform for housing society management.
 
-**Live site:** https://societyos.vercel.app
+**Live site:** https://society-os-coral.vercel.app/
 
 **Local dev:** http://localhost:3000 (API: http://localhost:5000)
 
