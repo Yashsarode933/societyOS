@@ -1,6 +1,7 @@
 import { InviteStatus, Role } from '@prisma/client';
 import crypto from 'crypto';
 import { prisma } from '../../config/db';
+import { getFrontendUrl } from '../../config/env';
 import { AppError } from '../../middleware/errorHandler';
 import { cacheOTP } from './token.service';
 import { sendInviteEmail } from '../notifications/email.templates';
@@ -91,7 +92,7 @@ export const createInvite = async (
     expiresAt: invite.expiresAt,
   };
   if (process.env.NODE_ENV !== 'production') {
-    response.inviteUrl = `${process.env.FRONTEND_URL}/invites/accept?token=${token}`;
+    response.inviteUrl = `${getFrontendUrl()}/invites/accept?token=${token}`;
   }
   return response;
 };

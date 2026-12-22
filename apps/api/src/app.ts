@@ -13,6 +13,7 @@ import { prisma } from './config/db';
 import redis from './config/redis';
 import { authenticate, optionalAuthenticate } from './middleware/auth.middleware';
 import { errorHandler } from './middleware/errorHandler';
+import { getFrontendUrl } from './config/env';
 import { globalRateLimit } from './middleware/rateLimit.middleware';
 import { resolveTenant } from './middleware/tenant.middleware';
 import amenitiesRoutes from './modules/amenities/amenities.routes';
@@ -49,7 +50,7 @@ app.use(helmet());
 app.use(compression()); // Compress response bodies
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: getFrontendUrl(),
     credentials: true,
   })
 );

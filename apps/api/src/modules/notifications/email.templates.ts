@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import logger from '../../config/logger';
+import { getFrontendUrl } from '../../config/env';
 import { generatePaymentReceiptPDF } from '../billing/pdf.service';
 import { Payment } from '@prisma/client';
 import { renderTemplate } from './template.service';
@@ -105,7 +106,7 @@ export const sendPasswordResetEmail = async (
     return;
   }
 
-  const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
+  const resetUrl = `${getFrontendUrl()}/reset-password?token=${token}`;
   const from = tenantId
     ? await getEmailFromAddress(tenantId)
     : FROM;
@@ -269,7 +270,7 @@ export const sendInviteEmail = async (
   tenantId?: string
 ) => {
   const resend = getResend();
-  const inviteUrl = `${process.env.FRONTEND_URL}/invites/accept?token=${token}`;
+  const inviteUrl = `${getFrontendUrl()}/invites/accept?token=${token}`;
 
   const from = tenantId
     ? await getEmailFromAddress(tenantId)
