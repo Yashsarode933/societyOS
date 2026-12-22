@@ -14,46 +14,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check required secrets
+      - name: Validate required secrets
         id: secrets
         run: |
-          if [ -z "${{ secrets.RENDER_DEPLOY_HOOK_API }}" ]; then
+          missing=""
+          [ -z "${{ secrets.RENDER_DEPLOY_HOOK_API }}" ] && missing="$missing RENDER_DEPLOY_HOOK_API"
+          [ -z "${{ secrets.PRODUCTION_API_URL }}" ] && missing="$missing PRODUCTION_API_URL"
+          if [ -n "$missing" ]; then
             echo "missing=true" >> $GITHUB_OUTPUT
-            echo "::warning::RENDER_DEPLOY_HOOK_API secret not set, skipping deployment"
-          else
-            echo "missing=false" >> $GITHUB_OUTPUT
+            echo "skip=true" >> $GITHUB_OUTPUT
+            echo "::error::Missing required secrets:$missing (set them under Settings → Secrets and variables → Actions)"
+            exit 0
           fi
+          echo "missing=false" >> $GITHUB_OUTPUT
+          echo "skip=false" >> $GITHUB_OUTPUT
 
       - name: Trigger Render deploy
         if: steps.secrets.outputs.missing == 'false'
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
         run: |
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK")
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -X POST "$RENDER_DEPLOY_HOOK")
           if [ "$HTTP_STATUS" != "200" ] && [ "$HTTP_STATUS" != "201" ]; then
             echo "::error::Render deploy hook returned HTTP $HTTP_STATUS"
             exit 1
           fi
           echo "Deploy triggered successfully (HTTP $HTTP_STATUS)"
 
+      # Free-tier Render: the old instance is suspended, the new one builds and
+      # starts slowly. Poll /health for up to 3 minutes (every 10s) with a
+      # 30s per-request timeout; HTTP 200 wins. On failure, print the last
+      # body so a crash-vs-cold-start is distinguishable.
       - name: Wait for deploy and smoke-check /health
-        if: steps.secrets.outputs.missing == 'false'
+        if: steps.secrets.outputs.skip != 'true'
         env:
           API_URL: ${{ secrets.PRODUCTION_API_URL }}
         run: |
-          if [ -z "$API_URL" ]; then
-            echo "PRODUCTION_API_URL not set, skipping smoke check"
-            exit 0
-          fi
-          echo "Waiting 90 seconds for deployment to stabilise…"
-          sleep 90
-          for i in {1..10}; do
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_URL/health" || echo "000")
+          LAST_BODY=""
+          for i in $(seq 1 18); do
+            LAST_BODY=$(curl -s --max-time 30 -w '%{http_code}' "$API_URL/health" || true)
+            HTTP_STATUS="${LAST_BODY: -3}"
+            BODY="${LAST_BODY%$HTTP_STATUS}"
             if [ "$HTTP_STATUS" == "200" ]; then
-              echo "Health check passed (HTTP $HTTP_STATUS)"
+              echo "Health check passed (HTTP $HTTP_STATUS, attempt $i)"
+              echo "$BODY"
               exit 0
             fi
-            echo "Waiting for health check... (attempt $i)"
+            echo "Waiting for health check... (attempt $i/18, HTTP $HTTP_STATUS)"
             sleep 10
           done
-          echo "::error::Health check failed after 10 attempts"
+          echo "::error::Health check failed after 3 minutes. Last response body:"
+          echo "${LAST_BODY:0:${#LAST_BODY}-3}"
+          exit 1
