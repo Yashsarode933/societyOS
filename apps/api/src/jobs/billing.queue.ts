@@ -140,42 +140,36 @@ const sendPaymentReminders = async (job: Job<SendPaymentRemindersJob>) => {
 };
 
 export const startBillingWorker = () => {
-  // Only start worker if Redis is available
-  checkRedisConnection().then((isAvailable) => {
-    if (!isAvailable) {
-      logger.warn('Redis unavailable - billing worker will not start (Redis required for bullmq jobs)');
-      return null;
-    }
+  // Start unconditionally: with maxRetriesPerRequest: null the BullMQ worker
+  // reconnects on its own, so a Redis outage at boot no longer leaves jobs
+  // queued with no consumer. A one-shot readiness gate meant the worker
+  // never started when Redis came up a few seconds later.
+  try {
+    const worker = new Worker<BillingJob>(
+      BILLING_QUEUE,
+      async (job) => {
+        if (job.name === 'generate-monthly-dues') {
+          return generateMonthlyDues(job as Job<GenerateMonthlyDuesJob>);
+        }
+        if (job.name === 'send-payment-reminders') {
+          return sendPaymentReminders(job as Job<SendPaymentRemindersJob>);
+        }
+        throw new Error(`Unknown billing job: ${job.name}`);
+      },
+      { connection: queueConnection, concurrency: 2 }
+    );
 
-    try {
-      const worker = new Worker<BillingJob>(
-        BILLING_QUEUE,
-        async (job) => {
-          if (job.name === 'generate-monthly-dues') {
-            return generateMonthlyDues(job as Job<GenerateMonthlyDuesJob>);
-          }
-          if (job.name === 'send-payment-reminders') {
-            return sendPaymentReminders(job as Job<SendPaymentRemindersJob>);
-          }
-          throw new Error(`Unknown billing job: ${job.name}`);
-        },
-        { connection: queueConnection, concurrency: 2 }
-      );
+    worker.on('failed', (job, error) => {
+      logger.error('Billing job failed', { jobId: job?.id, jobName: job?.name, error });
+    });
 
-      worker.on('failed', (job, error) => {
-        logger.error('Billing job failed', { jobId: job?.id, jobName: job?.name, error });
-      });
+    worker.on('completed', (job) => {
+      logger.info('Billing job completed', { jobId: job.id, jobName: job.name });
+    });
 
-      worker.on('completed', (job) => {
-        logger.info('Billing job completed', { jobId: job.id, jobName: job.name });
-      });
-
-      return worker;
-    } catch (err) {
-      logger.warn('Failed to start billing worker:', (err as Error).message);
-    }
-  });
-
-  // Return null immediately since we're checking async
-  return null;
+    return worker;
+  } catch (err) {
+    logger.warn('Failed to start billing worker:', (err as Error).message);
+    return null;
+  }
 };

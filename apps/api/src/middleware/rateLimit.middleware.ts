@@ -13,6 +13,12 @@ import { errorResponse } from '../utils/apiResponse';
 const rateLimitRedis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
   maxRetriesPerRequest: null,
   enableOfflineQueue: true,
+  // commandTimeout: queued commands reject after 5s instead of hanging forever
+  // when Redis is unreachable.
+  commandTimeout: 5000,
+  // Cap reconnect attempts so a wrong REDIS_URL surfaces as errors, not an
+  // unbounded offline queue.
+  retryStrategy: (times) => (times > 20 ? null : Math.min(times * 500, 5000)),
 });
 rateLimitRedis.on('connect', () => logger.info('Rate-limit Redis connected'));
 rateLimitRedis.on('error', (err) => logger.warn('Rate-limit Redis unavailable:', (err as Error).message));
