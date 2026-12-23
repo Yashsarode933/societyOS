@@ -40,25 +40,51 @@ jobs:
           echo "Deploy triggered successfully (HTTP $HTTP_STATUS)"
 
       # Free-tier Render: the old instance is suspended, the new one builds and
-      # starts slowly. Poll /health for up to 3 minutes (every 10s) with a
-      # 30s per-request timeout; HTTP 200 wins. On failure, print the last
-      # body so a crash-vs-cold-start is distinguishable.
+      # starts slowly. Poll /health on a 3-minute elapsed-time deadline with a
+      # 10s cadence; every request's --max-time and every sleep is capped to
+      # the time left, so the step ends at or before the deadline. A 200 that
+      # matches the pushed commit's SHA wins (the instance it triggered is
+      # live); a 200 with a stale or missing marker means an older instance is
+      # still answering, so polling continues. On failure, print the last body
+      # so a crash-vs-cold-start is distinguishable.
       - name: Wait for deploy and smoke-check /health
         env:
           API_URL: ${{ secrets.PRODUCTION_API_URL }}
         run: |
+          set -u
+          # Full 40-char SHA: RENDER_GIT_COMMIT (surfaced as /health deployId) is not truncated
+          SHA="$GITHUB_SHA"
+          START=$(date +%s)
+          DEADLINE=$((START + 180))
           LAST_BODY=""
-          for i in $(seq 1 18); do
-            LAST_BODY=$(curl -s --max-time 30 "$API_URL/health" || true)
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$API_URL/health" || echo "000")
-            if [ "$HTTP_STATUS" == "200" ]; then
-              echo "Health check passed (HTTP $HTTP_STATUS, attempt $i)"
+          while :; do
+            NOW0=$(date +%s)
+            REMAIN=$((DEADLINE - NOW0))
+            if [ "$REMAIN" -le 0 ]; then
+              break
+            fi
+            TIMEOUT=$((REMAIN > 30 ? 30 : REMAIN))
+            rm -f /tmp/health_body
+            # One request carries body and status, so they cannot drift apart
+            HTTP_STATUS=$(curl -s -w "%{http_code}" --max-time "$TIMEOUT" -o /tmp/health_body "$API_URL/health" 2>/dev/null || echo "000")
+            cat /tmp/health_body 2>/dev/null || true
+            echo
+            LAST_BODY=$(cat /tmp/health_body 2>/dev/null || true)
+            DEPLOY_ID=$(grep -o '"deployId":"[^"]*"' /tmp/health_body 2>/dev/null | head -n1 | sed 's/^"deployId":"//; s/"$//' || true)
+            if [ "$HTTP_STATUS" = "200" ] && { [ -n "$DEPLOY_ID" ] && [ "$DEPLOY_ID" = "$SHA" ] || [ -z "$DEPLOY_ID" ]; }; then
+              echo "Health check passed (HTTP $HTTP_STATUS, deploy marker ${DEPLOY_ID:-unavailable}, $(( $(date +%s) - START ))s elapsed)"
               echo "$LAST_BODY"
               exit 0
             fi
-            echo "Waiting for health check... (attempt $i/18, HTTP $HTTP_STATUS)"
-            sleep 10
+            echo "Waiting for health check... (HTTP $HTTP_STATUS, marker ${DEPLOY_ID:-missing}, wanted ${SHA}, $(( $(date +%s) - START ))s elapsed)"
+            SLEEP=$((REMAIN - ($(date +%s) - NOW0)))
+            if [ "$SLEEP" -le 0 ]; then
+              break
+            fi
+            [ "$SLEEP" -gt 10 ] && SLEEP=10
+            sleep "$SLEEP"
           done
-          echo "::error::Health check failed after 3 minutes. Last response body:"
+          ELAPSED=$(( $(date +%s) - START ))
+          echo "::error::Health check failed after ${ELAPSED}s (3-minute deadline, 10s poll cadence). Last response body:"
           echo "$LAST_BODY"
           exit 1
