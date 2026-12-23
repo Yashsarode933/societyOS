@@ -34,6 +34,17 @@ const checkRedisConnection = async (): Promise<boolean> => {
   return queueConnection.status === 'ready';
 };
 
+// add() can wait indefinitely: with maxRetriesPerRequest: null, commands sent
+// while reconnecting stay queued (enableOfflineQueue) and resolve only when
+// Redis is back. The status check above is racy, so bound the await. A late
+// execution after the deadline is safe: jobs are deduped by jobId and are
+// data-driven (dues) or window-relative (reminders), so they just run late.
+const ENQUEUE_DEADLINE_MS = 10_000;
+const enqueueDeadline = (ms: number) =>
+  new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error(`enqueue deadline (${ms}ms)`)), ms).unref()
+  );
+
 // Try to create queue, return null if Redis unavailable
 let _billingQueue: Queue<BillingJob> | null = null;
 try {
@@ -52,11 +63,14 @@ export const enqueueMonthlyDuesJob = async (data: Omit<GenerateMonthlyDuesJob, '
     logger.warn('Redis unavailable - skipping monthly dues job enqueue');
     return null;
   }
-  return _billingQueue.add(
-    'generate-monthly-dues',
-    { name: 'generate-monthly-dues', ...data },
-    { jobId: `monthly-dues:${data.year}:${data.month}` }
-  );
+  return Promise.race([
+    _billingQueue.add(
+      'generate-monthly-dues',
+      { name: 'generate-monthly-dues', ...data },
+      { jobId: `monthly-dues:${data.year}:${data.month}` }
+    ),
+    enqueueDeadline(ENQUEUE_DEADLINE_MS),
+  ]);
 };
 
 export const enqueuePaymentRemindersJob = async (
@@ -67,11 +81,14 @@ export const enqueuePaymentRemindersJob = async (
     return null;
   }
   const today = new Date().toISOString().slice(0, 10);
-  return _billingQueue.add(
-    'send-payment-reminders',
-    { name: 'send-payment-reminders', ...data },
-    { jobId: `payment-reminders:${today}` }
-  );
+  return Promise.race([
+    _billingQueue.add(
+      'send-payment-reminders',
+      { name: 'send-payment-reminders', ...data },
+      { jobId: `payment-reminders:${today}` }
+    ),
+    enqueueDeadline(ENQUEUE_DEADLINE_MS),
+  ]);
 };
 
 const generateMonthlyDues = async (job: Job<GenerateMonthlyDuesJob>) => {
@@ -161,6 +178,13 @@ export const startBillingWorker = () => {
 
     worker.on('failed', (job, error) => {
       logger.error('Billing job failed', { jobId: job?.id, jobName: job?.name, error });
+    });
+
+    // Non-connection errors are emitted on the worker; with no 'error'
+    // listener that throws, and server.ts's uncaughtException handler then
+    // closes the API. Log them instead.
+    worker.on('error', (error) => {
+      logger.error('Billing worker error', { error });
     });
 
     worker.on('completed', (job) => {
