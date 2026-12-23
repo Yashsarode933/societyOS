@@ -15,17 +15,18 @@ import { Link } from 'expo-router';
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [tenantSlug, setTenantSlug] = useState('');
   const { login } = useAuth();
 
   const handleLogin = async () => {
-    if (!email || !password) {
-      Alert.alert('Error', 'Please enter email and password');
+    if (!email || !password || !tenantSlug) {
+      Alert.alert('Error', 'Please enter email, password and society slug');
       return;
     }
     try {
-      await login(email, password);
+      await login(email, password, tenantSlug);
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Login failed');
+      Alert.alert('Error', error.response?.data?.message || error.message || 'Login failed');
     }
   };
 
@@ -52,6 +53,13 @@ export default function LoginScreen() {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Society slug (e.g. green-valley)"
+          value={tenantSlug}
+          onChangeText={setTenantSlug}
+          autoCapitalize="none"
         />
 
         <TouchableOpacity style={styles.button} onPress={handleLogin}>

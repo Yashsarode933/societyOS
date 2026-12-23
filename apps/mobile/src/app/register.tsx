@@ -17,13 +17,13 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [tenantId, setTenantId] = useState('');
+  const [tenantSlug, setTenantSlug] = useState('');
   const [inviteToken, setInviteToken] = useState('');
   const { register } = useAuth();
 
   const handleRegister = async () => {
-    if (!email || !password || !firstName) {
-      Alert.alert('Error', 'Please fill in required fields');
+    if (!email || !password || !firstName || !tenantSlug) {
+      Alert.alert('Error', 'Please fill in email, password, first name and society slug');
       return;
     }
     try {
@@ -31,12 +31,12 @@ export default function RegisterScreen() {
         email,
         password,
         firstName,
-        lastName,
-        ...(tenantId && { tenantId }),
+        lastName: lastName || 'Member',
+        tenantSlug,
         ...(inviteToken && { inviteToken }),
       });
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Registration failed');
+      Alert.alert('Error', error.response?.data?.message || error.message || 'Registration failed');
     }
   };
 
@@ -78,9 +78,10 @@ export default function RegisterScreen() {
         />
         <TextInput
           style={styles.input}
-          placeholder="Society ID (optional)"
-          value={tenantId}
-          onChangeText={setTenantId}
+          placeholder="Society slug * (e.g. green-valley)"
+          value={tenantSlug}
+          onChangeText={setTenantSlug}
+          autoCapitalize="none"
         />
         <TextInput
           style={styles.input}

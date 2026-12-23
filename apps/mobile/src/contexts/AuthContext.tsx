@@ -29,11 +29,12 @@ const getItem = async (key: string): Promise<string | null> => {
 const removeItem = async (key: string) => {
   try {
     await SecureStore.deleteItemAsync(key);
-    return;
   } catch {
-    // no-op
+    // no-op — SecureStore unavailable
+  } finally {
+    // always drop the fallback copy, whatever SecureStore did
+    delete memoryStorage[key];
   }
-  delete memoryStorage[key];
 };
 
 interface User {
@@ -49,7 +50,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, tenantSlug: string) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -58,8 +59,8 @@ interface RegisterData {
   email: string;
   password: string;
   firstName: string;
-  lastName?: string;
-  tenantId?: string;
+  lastName: string;
+  tenantSlug: string;
   inviteToken?: string;
 }
 
@@ -110,10 +111,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loadAuthState();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, tenantSlug: string) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });
-      const { user, token } = response.data.data;
+      const response = await axios.post(`${API_BASE_URL}/auth/login`, { email, password, tenantSlug });
+      const result = response.data.data;
+      // MFA flow is not implemented in the mobile app yet
+      if (result.mfaRequired) {
+        const mfaError = new Error('MFA is not supported in the mobile app yet');
+        mfaError.name = 'MfaNotSupported';
+        throw mfaError;
+      }
+      const { user, accessToken: token } = result;
       setUser(user);
       setToken(token);
       setAuthToken(token);
@@ -121,7 +129,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await storeItem('authToken', token);
       await storeItem('authUser', JSON.stringify(user));
     } catch (error: any) {
-      // Fallback to mock login for demo/testing
+      // Fall back to mock only when the API is unreachable (network error,
+      // no response). A real 4xx/5xx answer means the user's credentials or
+      // society are wrong — surface that, never silently log in as a fake user.
+      if (error.response || error.name === 'MfaNotSupported') throw error;
       console.warn('API not available, using mock login');
       setUser(MOCK_USER);
       setToken(MOCK_TOKEN);
@@ -135,7 +146,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const register = async (data: RegisterData) => {
     try {
       const response = await axios.post(`${API_BASE_URL}/auth/register`, data);
-      const { user, token } = response.data.data;
+      const result = response.data.data;
+      // MFA flow is not implemented in the mobile app yet
+      if (result.mfaRequired) {
+        const mfaError = new Error('MFA is not supported in the mobile app yet');
+        mfaError.name = 'MfaNotSupported';
+        throw mfaError;
+      }
+      const { user, accessToken: token } = result;
       setUser(user);
       setToken(token);
       setAuthToken(token);
@@ -143,7 +161,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await storeItem('authToken', token);
       await storeItem('authUser', JSON.stringify(user));
     } catch (error: any) {
-      // Fallback to mock register for demo/testing
+      // Fall back to mock only when the API is unreachable; real API errors
+      // (4xx/5xx) mean the registration genuinely failed — surface them.
+      if (error.response || error.name === 'MfaNotSupported') throw error;
       console.warn('API not available, using mock register');
       const mockUser = { ...MOCK_USER, email: data.email, firstName: data.firstName };
       setUser(mockUser);
