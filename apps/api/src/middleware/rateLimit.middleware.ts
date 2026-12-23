@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, MemoryStore, Store } from 'express-rate-limit';
 import { RedisReply, RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
 import logger from '../config/logger';
@@ -16,14 +16,72 @@ const rateLimitRedis = new Redis(process.env.REDIS_URL || 'redis://localhost:637
   // commandTimeout: queued commands reject after 5s instead of hanging forever
   // when Redis is unreachable.
   commandTimeout: 5000,
-  // Cap reconnect attempts so a wrong REDIS_URL surfaces as errors, not an
-  // unbounded offline queue.
-  retryStrategy: (times) => (times > 20 ? null : Math.min(times * 500, 5000)),
+  // Reconnect forever at a capped backoff so a Redis blip (or a client that
+  // was offline at boot) recovers instead of leaving queued commands dead.
+  retryStrategy: (times) => Math.min(times * 500, 5000),
 });
 rateLimitRedis.on('connect', () => logger.info('Rate-limit Redis connected'));
 rateLimitRedis.on('error', (err) => logger.warn('Rate-limit Redis unavailable:', (err as Error).message));
 
 const passthrough = (_req: unknown, _res: unknown, next: () => void) => next();
+
+// Auth limiter fallback: per-process MemoryStore when Redis is down.
+// This prevents unbounded auth attempts during outages while keeping
+// the shared Redis limits when Redis is up.
+class AuthFallbackStore implements Store {
+  private redis: Store | null = null;
+  private memory = new MemoryStore({ windowMs: 15 * 60 * 1000 } as any);
+
+  setRedisStore(store: Store) {
+    this.redis = store;
+  }
+
+  async increment(key: string) {
+    if (this.redis && rateLimitRedis.status === 'ready') {
+      try {
+        return await this.redis.increment(key);
+      } catch {
+        // fall through to memory
+      }
+    }
+    return this.memory.increment(key);
+  }
+
+  async decrement(key: string) {
+    if (this.redis && rateLimitRedis.status === 'ready') {
+      try {
+        await this.redis.decrement(key);
+      } catch {
+        // fall through to memory
+      }
+    }
+    await this.memory.decrement(key);
+  }
+
+  async resetKey(key: string) {
+    if (this.redis && rateLimitRedis.status === 'ready') {
+      try {
+        await this.redis.resetKey(key);
+      } catch {
+        // fall through to memory
+      }
+    }
+    await this.memory.resetKey(key);
+  }
+
+  // MemoryStore handles its own cleanup via setInterval
+  localKeys = false;
+  async shutdown() {
+    await Promise.all([
+      this.redis?.shutdown?.(),
+      this.memory.shutdown?.(),
+    ]);
+  }
+}
+
+// Auth fallback instance
+const authFallbackStore = new AuthFallbackStore();
+
 const shouldBypassRateLimit =
   process.env.NODE_ENV === 'test' ||
   process.env.DISABLE_RATE_LIMITS === 'true' ||
@@ -32,11 +90,14 @@ const shouldBypassRateLimit =
 
 const createRedisStore = (prefix: string) => {
   try {
-    return new RedisStore({
+    const store = new RedisStore({
       prefix,
       sendCommand: (command: string, ...args: string[]) =>
         rateLimitRedis.call(command, args) as Promise<RedisReply>,
     });
+    // Register with auth fallback for when Redis recovers
+    if (prefix === 'rl:auth:') authFallbackStore.setRedisStore(store);
+    return store;
   } catch {
     return null;
   }
@@ -57,7 +118,7 @@ export const globalRateLimit = shouldBypassRateLimit
 export const authRateLimit = shouldBypassRateLimit
   ? passthrough
   : rateLimit({
-      store: createRedisStore('rl:auth:') || undefined,
+      store: authFallbackStore,
       windowMs: 15 * 60 * 1000,
       max: 10,
       message: errorResponse('Too many auth attempts, please try again in 15 minutes'),
