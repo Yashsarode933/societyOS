@@ -99,7 +99,8 @@ describe('Maintenance API', () => {
 
     expect(resolved.status).toBe(200);
     expect(resolved.body.data.status).toBe('RESOLVED');
-    expect(resolved.body.data.resolvedAt).not.toBeNull();
+    expect(typeof resolved.body.data.resolvedAt).toBe('string');
+    expect(Number.isNaN(Date.parse(resolved.body.data.resolvedAt))).toBe(false);
   });
 
   it('allows manager to reject maintenance request with reason', async () => {
@@ -280,8 +281,8 @@ describe('Maintenance API', () => {
       .set('Authorization', `Bearer ${managerToken}`);
 
     expect(list.status).toBe(200);
-    expect(list.body.data[0].raisedBy).toBeDefined();
-    expect(list.body.data[0].assignedTo).toBeDefined();
+    expect(list.body.data[0].raisedBy.id).toBe(resident.id);
+    expect(list.body.data[0].assignedTo.id).toBe(manager.id);
   });
 
   it('logs audit entry on maintenance creation', async () => {

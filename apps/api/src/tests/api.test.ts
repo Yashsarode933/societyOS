@@ -25,9 +25,9 @@ describe('API Module', () => {
   });
 
   it('has auth routes mounted', async () => {
-    const { tenant } = await createTenantWithUsers('api-auth');
-    const res = await request(app).post('/api/auth/login').send({ email: `resident-${tenant.slug}@test.com`, password: testPassword, tenantSlug: tenant.slug });
-    // Wrong creds should give 401, not 404
-    expect(res.status).not.toBe(404);
+    const { tenant, resident } = await createTenantWithUsers('api-auth');
+    const res = await request(app).post('/api/auth/login').send({ email: resident.email, password: testPassword, tenantSlug: tenant.slug });
+    expect(res.status).toBe(200);
+    expect(typeof res.body.data.accessToken).toBe('string');
   });
 });

@@ -137,7 +137,9 @@ describe('Security Patrol API', () => {
 
     expect(updated.status).toBe(200);
     expect(updated.body.data.status).toBe('IN_PROGRESS');
-    expect(updated.body.data.checkInAt).not.toBeNull();
+    expect(typeof updated.body.data.checkInAt).toBe('string');
+    expect(new Date(updated.body.data.checkInAt).toISOString()).toBe('2030-06-19T08:00:00.000Z');
+    expect(updated.body.data.checkOutAt).toBeNull();
   });
 
   it('allows manager to complete patrol (check-out)', async () => {
@@ -181,7 +183,10 @@ describe('Security Patrol API', () => {
 
     expect(updated.status).toBe(200);
     expect(updated.body.data.status).toBe('COMPLETED');
-    expect(updated.body.data.checkOutAt).not.toBeNull();
+    expect(typeof updated.body.data.checkOutAt).toBe('string');
+    expect(new Date(updated.body.data.checkOutAt).toISOString()).toBe('2030-06-21T04:00:00.000Z');
+    expect(typeof updated.body.data.checkInAt).toBe('string');
+    expect(new Date(updated.body.data.checkInAt).toISOString()).toBe('2030-06-20T20:00:00.000Z');
   });
 
   it('allows manager to mark patrol as MISSED', async () => {

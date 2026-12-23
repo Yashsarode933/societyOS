@@ -89,8 +89,8 @@ export const getMaintenances = async (
       take: limit,
       orderBy: { createdAt: 'desc' },
       include: {
-        raisedBy: { select: { firstName: true, lastName: true, flatNumber: true } },
-        assignedTo: { select: { firstName: true, lastName: true } },
+        raisedBy: { select: { id: true, firstName: true, lastName: true, flatNumber: true } },
+        assignedTo: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
     prisma.maintenance.count({ where }),
