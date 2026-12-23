@@ -131,10 +131,13 @@ const checkHealth = async () => {
 
   // If Redis is not available, don't mark as error - it's optional for development
 
-  // Memory check - alert if RSS is high
+  // Memory check - alert if RSS is high.
+  // MEMORY_LIMIT_MB can be set to the platform's limit (e.g. Render plan);
+  // defaults to 400 so sub-400MiB deployments still get a warning near their limit.
   try {
+    const limitMb = Number(process.env.MEMORY_LIMIT_MB) || 400;
     const rssMb = process.memoryUsage().rss / 1024 / 1024;
-    checks.memory = rssMb > 400 ? 'degraded' : 'ok';
+    checks.memory = rssMb > limitMb * 0.8 ? 'degraded' : 'ok';
   } catch {
     checks.memory = 'error';
   }
@@ -160,6 +163,9 @@ const checkHealth = async () => {
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     version: process.env.npm_package_version || '1.0.0',
+    // Render sets RENDER_GIT_COMMIT to the deployed commit's SHA; lets CI tell a
+    // stale instance apart from the one it just triggered. Empty when unset.
+    deployId: process.env.RENDER_GIT_COMMIT || '',
   };
 };
 
